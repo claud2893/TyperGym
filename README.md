@@ -5,7 +5,7 @@
 [![Hosted on Netlify](https://img.shields.io/badge/hosted%20on-Netlify-00C7B7.svg)](#deployment)
 [![License: MIT](https://img.shields.io/badge/License-MIT-slate.svg)](#license)
 
-![alt text](https://github.com/claud2893/TyperGym/main/screenshot.jpg?raw=true)
+![alt text](https://github.com/claud2893/TyperGym/blob/main/screenshot.png?raw=true)
 
 **TyperGym** is a minimalist, open-source touch-typing trainer built to increase typing speed and eliminate recurring errors through real-time keystroke telemetry, ergonomic finger mapping, and adaptive weak-area drills.
 
