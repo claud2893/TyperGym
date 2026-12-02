@@ -1,0 +1,2486 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TyperGym — Minimalist Typing Trainer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            obsidian: {
+              950: '#0b0e14',
+              900: '#111620',
+              800: '#181f2c',
+              700: '#232d3f',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .typing-area {
+      font-family: 'JetBrains Mono', monospace;
+      line-height: 1.85;
+      letter-spacing: 0.015em;
+    }
+
+    @keyframes caretBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.15; }
+    }
+
+    .caret-active {
+      position: relative;
+    }
+
+    .caret-active::before {
+      content: '';
+      position: absolute;
+      left: -1px;
+      top: 12%;
+      height: 76%;
+      width: 2.5px;
+      border-radius: 2px;
+      background-color: #10b981;
+      animation: caretBlink 1s infinite;
+    }
+
+    .typing-running .caret-active::before {
+      animation: none;
+      opacity: 1;
+    }
+
+    /* 60% Keyboard 60-column precision grid (1u = 4 cols) */
+    .kb-grid {
+      display: grid;
+      grid-template-columns: repeat(60, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    .keycap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 7px;
+      font-family: 'JetBrains Mono', monospace;
+      user-select: none;
+      transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease, box-shadow 0.12s ease;
+    }
+
+    .keycap:active,
+    .keycap.key-pressed {
+      transform: translateY(1.5px);
+    }
+
+    .keycap.key-hint {
+      box-shadow: 0 0 0 2px #10b981, 0 0 12px rgba(16, 185, 129, 0.35);
+      z-index: 5;
+    }
+
+    .keycap.key-flash-ok {
+      background-color: #10b981 !important;
+      color: #042f2e !important;
+      border-color: #34d399 !important;
+      transform: translateY(1.5px);
+    }
+
+    .keycap.key-flash-err {
+      background-color: #f43f5e !important;
+      color: #ffffff !important;
+      border-color: #fb7185 !important;
+      transform: translateY(1.5px);
+    }
+
+    /* Seamless L-shaped ISO Enter styling */
+    .iso-enter-top {
+      border-bottom-left-radius: 7px;
+      border-bottom-right-radius: 0 !important;
+      border-bottom-color: transparent !important;
+    }
+    .iso-enter-bottom {
+      border-top-left-radius: 0 !important;
+      border-top-right-radius: 0 !important;
+      border-top-color: transparent !important;
+      margin-top: -5px;
+      padding-top: 5px;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-obsidian-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Top Navigation Bar -->
+  <header class="w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-obsidian-950/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 font-mono font-bold text-xs">
+          TG
+        </div>
+        <div class="flex flex-col">
+          <span class="font-semibold tracking-tight text-sm sm:text-base leading-none">TyperGym</span>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">Touch Typing Trainer</span>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Session Stats Pill -->
+        <div id="sessionStatsPill" class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono bg-slate-100 dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span id="sessionStatsText">Session: 0 tests</span>
+        </div>
+
+        <!-- Layout Selector -->
+        <div class="relative">
+          <label for="layoutSelect" class="sr-only">Keyboard Layout</label>
+          <select id="layoutSelect" class="appearance-none cursor-pointer rounded-lg pl-3 pr-8 py-1.5 text-xs sm:text-sm font-medium bg-slate-100 dark:bg-obsidian-900 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition">
+            <option value="ANSI">ANSI (US)</option>
+            <option value="ISO-IT">ISO-IT (IT)</option>
+            <option value="ISO-UK">ISO-UK (UK)</option>
+            <option value="ISO-DE">ISO-DE (DE)</option>
+            <option value="ISO-FR">ISO-FR (FR)</option>
+          </select>
+          <svg class="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </div>
+
+        <!-- Theme Toggle -->
+        <button id="themeToggle" type="button" title="Toggle Dark/Light Mode" class="p-2 rounded-lg bg-slate-100 dark:bg-obsidian-900 border border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-emerald-500 dark:hover:text-emerald-400 transition">
+          <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+
+        <!-- Reset & New Test -->
+        <button id="resetBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 hover:opacity-90 transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden sm:inline">Reset &amp; New Test</span>
+          <span class="sm:hidden">Reset</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col justify-center">
+
+    <!-- ==================== TYPING VIEW ==================== -->
+    <section id="typingView" class="w-full space-y-6">
+      <!-- Mode Header & Live Metrics -->
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5">
+          <span id="modeBadge" class="px-2.5 py-1 rounded-md text-xs font-semibold tracking-wide uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+            Diagnostic Test
+          </span>
+          <span id="modeSubtitle" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Start typing to measure speed, accuracy, and weaker keyboard areas.
+          </span>
+        </div>
+
+        <!-- Live WPM / Acc / Progress -->
+        <div class="flex items-center gap-5 font-mono text-sm">
+          <div class="flex items-baseline gap-1.5">
+            <span id="liveWpm" class="text-xl font-semibold text-slate-900 dark:text-white">0</span>
+            <span class="text-xs text-slate-500">WPM</span>
+          </div>
+          <div class="flex items-baseline gap-1.5">
+            <span id="liveAcc" class="text-xl font-semibold text-emerald-600 dark:text-emerald-400">100%</span>
+            <span class="text-xs text-slate-500">ACC</span>
+          </div>
+          <div class="flex items-baseline gap-1.5">
+            <span id="liveProgress" class="text-sm font-medium text-slate-500 dark:text-slate-400">0/0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Thin Progress Bar -->
+      <div class="w-full h-1 bg-slate-200 dark:bg-obsidian-800 rounded-full overflow-hidden">
+        <div id="progressBar" class="h-full bg-emerald-500 transition-all duration-150" style="width: 0%"></div>
+      </div>
+
+      <!-- Typing Prompt Card -->
+      <div id="typingCard" class="relative rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800/90 p-6 sm:p-8 shadow-sm transition-colors">
+        <div id="typingText" class="typing-area text-lg sm:text-2xl text-slate-400 dark:text-slate-500 select-none break-words">
+          <!-- Characters injected dynamically -->
+        </div>
+
+        <!-- Subtle footer hint inside card -->
+        <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 dark:text-slate-500">
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="typingHintText">Just start typing anywhere — no click required. Press <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-obsidian-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px]">Tab</kbd> to restart passage.</span>
+          </div>
+          <span id="layoutInfoBadge" class="font-mono text-[11px] uppercase tracking-wider">ANSI • 61 keys</span>
+        </div>
+      </div>
+
+      <!-- Live Interactive Keyboard -->
+      <div class="rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800/90 p-3 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-2">
+            <span>Live Keyboard</span>
+            <span id="nextFingerHint" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-obsidian-800 text-slate-600 dark:text-slate-300 font-mono text-[11px]">Next: —</span>
+          </span>
+          <span class="text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline">Green ring = next key</span>
+        </div>
+        <div id="liveKeyboard" class="w-full max-w-3xl mx-auto"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ANALYSIS / RESULTS VIEW ==================== -->
+    <section id="resultsView" class="w-full space-y-6 hidden">
+
+      <!-- Top Summary Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Overall WPM -->
+        <div class="rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Speed</span>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="resWpm" class="text-4xl font-mono font-bold text-slate-900 dark:text-white">0</span>
+            <span class="text-sm font-mono text-slate-500">WPM</span>
+          </div>
+          <span id="resMedianLatency" class="mt-2 text-xs text-slate-500 dark:text-slate-400 font-mono">Median latency: 0ms</span>
+        </div>
+
+        <!-- Overall Accuracy -->
+        <div class="rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Accuracy</span>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="resAcc" class="text-4xl font-mono font-bold text-emerald-600 dark:text-emerald-400">0%</span>
+          </div>
+          <span id="resKeystrokes" class="mt-2 text-xs text-slate-500 dark:text-slate-400 font-mono">0 correct / 0 missed</span>
+        </div>
+
+        <!-- Assessment & Next Action -->
+        <div class="rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Assessment</span>
+          <p id="resStatusText" class="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200 leading-snug">
+            Analyzing weaker areas...
+          </p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <button id="btnPracticeWeak" type="button" class="flex-1 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-500 hover:bg-emerald-600 text-white transition shadow-sm hidden">
+              Practice Weaker Areas
+            </button>
+            <button id="btnGeneralPractice" type="button" class="flex-1 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90 transition">
+              General Practice
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Targeted Exercise Delta Report -->
+      <div id="deltaReportCard" class="hidden rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Targeted Practice Progress</span>
+            <h3 id="deltaHeadline" class="text-base font-semibold text-slate-900 dark:text-white mt-0.5">Weaker Area Performance Delta</h3>
+          </div>
+          <div class="flex flex-wrap items-center gap-6 font-mono text-sm">
+            <div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Weak Area Accuracy</div>
+              <div id="deltaAccValue" class="font-semibold text-slate-900 dark:text-white">—</div>
+            </div>
+            <div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Weak Area Latency</div>
+              <div id="deltaLatValue" class="font-semibold text-slate-900 dark:text-white">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Heatmap & Finger Guide Visualizer -->
+      <div class="rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">Keyboard Analysis</h2>
+            <p id="kbViewSubtitle" class="text-xs text-slate-500 dark:text-slate-400">Hover any key to inspect exact accuracy, latency, and assigned finger.</p>
+          </div>
+
+          <!-- Toggle: Heatmap vs Finger Guide -->
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-obsidian-800 p-1 border border-slate-200 dark:border-slate-700/70">
+            <button id="tabHeatmap" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-obsidian-900 text-slate-900 dark:text-white shadow-sm transition">
+              Performance Heatmap
+            </button>
+            <button id="tabFingerGuide" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+              Finger Guide Schema
+            </button>
+          </div>
+        </div>
+
+        <div id="analysisKeyboard" class="w-full max-w-3xl mx-auto"></div>
+
+        <!-- Heatmap Legend -->
+        <div id="heatmapLegend" class="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500/80 inline-block"></span>Strong</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-500/80 inline-block"></span>Moderate</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500/85 inline-block"></span>Weaker Area</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-200 dark:bg-obsidian-800 border border-slate-300 dark:border-slate-700 inline-block"></span>Untested</span>
+        </div>
+
+        <!-- Finger Guide Legend -->
+        <div id="fingerLegend" class="mt-4 hidden flex-wrap items-center justify-center gap-3 text-xs text-slate-600 dark:text-slate-300"></div>
+      </div>
+
+      <!-- Bottom Grid: 8 Finger Zones Breakdown + Ergonomic Tips -->
+      <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div class="lg:col-span-3 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Keyboard Area Breakdown (8 Finger Zones)</h3>
+            <span class="text-[11px] font-mono text-slate-400">Acc% • Avg ms</span>
+          </div>
+          <div id="zoneBreakdownGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        </div>
+
+        <div class="lg:col-span-2 rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col">
+          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-3">Ergonomic Finger Tips</h3>
+          <ul id="tipsList" class="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 flex-1"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Tooltip for Heatmap Keys -->
+  <div id="keyTooltip" class="fixed z-50 pointer-events-none hidden px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs shadow-xl border border-slate-700 dark:border-slate-300 font-mono max-w-[230px]">
+    <div id="ttKey" class="font-bold text-sm mb-1">Key</div>
+    <div id="ttStats" class="space-y-0.5 text-[11px] opacity-90"></div>
+  </div>
+
+  <footer class="w-full py-4 text-center text-[11px] text-slate-400 dark:text-slate-600">
+    <a
+    href="https://github.com/claud2893/TyperGym"
+    target="_blank"
+    rel="noopener noreferrer"
+    class="underline hover:text-emerald-500 dark:hover:text-emerald-400 transition-colors"
+    >
+      TyperGym • Open Source project by claud2893
+    </a>
+     • In-memory session only (resets on reload)
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /***********************************************************************
+       * 1. FINGER ZONE METADATA
+       ***********************************************************************/
+      const FINGERS = {
+        LP: { id: 'LP', name: 'Left Pinky', short: 'L. Pinky', color: 'bg-rose-500/20 border-rose-500/50 text-rose-700 dark:text-rose-300', dot: 'bg-rose-500' },
+        LR: { id: 'LR', name: 'Left Ring', short: 'L. Ring', color: 'bg-orange-500/20 border-orange-500/50 text-orange-700 dark:text-orange-300', dot: 'bg-orange-500' },
+        LM: { id: 'LM', name: 'Left Middle', short: 'L. Middle', color: 'bg-amber-500/20 border-amber-500/50 text-amber-700 dark:text-amber-300', dot: 'bg-amber-500' },
+        LI: { id: 'LI', name: 'Left Index', short: 'L. Index', color: 'bg-emerald-500/20 border-emerald-500/50 text-emerald-700 dark:text-emerald-300', dot: 'bg-emerald-500' },
+        RI: { id: 'RI', name: 'Right Index', short: 'R. Index', color: 'bg-teal-500/20 border-teal-500/50 text-teal-700 dark:text-teal-300', dot: 'bg-teal-500' },
+        RM: { id: 'RM', name: 'Right Middle', short: 'R. Middle', color: 'bg-sky-500/20 border-sky-500/50 text-sky-700 dark:text-sky-300', dot: 'bg-sky-500' },
+        RR: { id: 'RR', name: 'Right Ring', short: 'R. Ring', color: 'bg-indigo-500/20 border-indigo-500/50 text-indigo-700 dark:text-indigo-300', dot: 'bg-indigo-500' },
+        RP: { id: 'RP', name: 'Right Pinky', short: 'R. Pinky', color: 'bg-purple-500/20 border-purple-500/50 text-purple-700 dark:text-purple-300', dot: 'bg-purple-500' },
+        TH: { id: 'TH', name: 'Thumbs', short: 'Thumbs', color: 'bg-slate-500/20 border-slate-500/40 text-slate-700 dark:text-slate-300', dot: 'bg-slate-400' },
+      };
+
+      const ZONE_ORDER = ['LP', 'LR', 'LM', 'LI', 'RI', 'RM', 'RR', 'RP'];
+
+      // Helper to build keycap definitions (1u = 4 grid columns)
+      function k(label, chars, finger, w = 4, extraClass = '') {
+        return {
+          id: label + '_' + finger + '_' + (chars[0] || ''),
+          label,
+          chars: Array.isArray(chars) ? chars : [chars],
+          finger,
+          w,
+          extraClass,
+        };
+      }
+
+      /***********************************************************************
+       * 2. FIVE FULL 60% KEYBOARD LAYOUTS (ANSI 61-key & ISO 62-key)
+       ***********************************************************************/
+      const EN_WORD_BANK = [
+        'about', 'above', 'across', 'action', 'adapt', 'adjust', 'always', 'amount', 'angle', 'apple',
+        'around', 'balance', 'basic', 'become', 'before', 'beyond', 'binary', 'black', 'block', 'board',
+        'branch', 'bright', 'brown', 'build', 'button', 'cable', 'calm', 'carbon', 'center', 'change',
+        'check', 'choice', 'circle', 'clean', 'clear', 'click', 'clock', 'close', 'cloud', 'compact',
+        'control', 'corner', 'create', 'crisp', 'custom', 'cycle', 'daily', 'debug', 'define', 'design',
+        'detail', 'device', 'direct', 'double', 'draft', 'drive', 'earth', 'editor', 'effort', 'energy',
+        'engine', 'enough', 'equal', 'error', 'exact', 'example', 'exist', 'expand', 'expert', 'extra',
+        'fabric', 'factor', 'field', 'figure', 'filter', 'final', 'finger', 'finish', 'fixed', 'flash',
+        'float', 'fluid', 'focus', 'follow', 'force', 'format', 'frame', 'fresh', 'front', 'future',
+        'garden', 'gather', 'gentle', 'global', 'glide', 'graph', 'great', 'green', 'grid', 'ground',
+        'group', 'growth', 'guide', 'habit', 'handle', 'happy', 'health', 'heavy', 'height', 'hidden',
+        'home', 'honest', 'hover', 'human', 'hybrid', 'ideal', 'image', 'impact', 'import', 'improve',
+        'index', 'input', 'inside', 'island', 'jacket', 'join', 'judge', 'jump', 'jungle', 'just',
+        'keep', 'kernel', 'keycap', 'keypad', 'kind', 'knife', 'knight', 'know', 'label', 'laptop',
+        'large', 'laser', 'launch', 'layer', 'layout', 'learn', 'letter', 'level', 'light', 'limit',
+        'linear', 'liquid', 'listen', 'local', 'logic', 'lucky', 'magic', 'major', 'maker', 'manage',
+        'manual', 'margin', 'market', 'master', 'matrix', 'matter', 'medium', 'memory', 'mental', 'merge',
+        'method', 'metric', 'middle', 'minimal', 'mirror', 'mobile', 'model', 'modern', 'module', 'moment',
+        'motion', 'mount', 'mouse', 'music', 'narrow', 'native', 'nature', 'nearby', 'needle', 'network',
+        'night', 'noble', 'noise', 'normal', 'north', 'notice', 'number', 'object', 'ocean', 'offer',
+        'office', 'offset', 'often', 'online', 'open', 'option', 'orange', 'orbit', 'order', 'origin',
+        'output', 'oxide', 'packet', 'panel', 'paper', 'parent', 'parse', 'patch', 'pattern', 'pause',
+        'pencil', 'people', 'perfect', 'period', 'person', 'phase', 'phone', 'photo', 'phrase', 'pixel',
+        'place', 'plain', 'planet', 'plate', 'player', 'please', 'pocket', 'point', 'polish', 'portal',
+        'power', 'press', 'price', 'prime', 'print', 'prism', 'prize', 'probe', 'profile', 'program',
+        'project', 'prompt', 'proper', 'pulse', 'purple', 'push', 'puzzle', 'python', 'quality', 'quartz',
+        'query', 'quest', 'queue', 'quick', 'quiet', 'quilt', 'quite', 'quote', 'radar', 'radio',
+        'radius', 'random', 'range', 'rapid', 'ratio', 'reach', 'react', 'ready', 'reason', 'record',
+        'reduce', 'refine', 'reflex', 'region', 'relax', 'relay', 'remain', 'remote', 'remove', 'render',
+        'repair', 'repeat', 'reply', 'report', 'reset', 'resist', 'result', 'return', 'review', 'rhythm',
+        'right', 'river', 'robust', 'rocket', 'rotate', 'round', 'route', 'rubber', 'runner', 'safety',
+        'sample', 'scale', 'schema', 'school', 'scope', 'score', 'screen', 'script', 'scroll', 'search',
+        'season', 'second', 'secret', 'sector', 'secure', 'select', 'sensor', 'series', 'server', 'settle',
+        'shadow', 'shape', 'share', 'sharp', 'sheet', 'shelf', 'shield', 'shift', 'shine', 'short',
+        'should', 'signal', 'silent', 'silver', 'simple', 'single', 'sketch', 'skill', 'slate', 'sleep',
+        'slice', 'slide', 'slight', 'slope', 'smart', 'smooth', 'socket', 'solid', 'solve', 'sound',
+        'source', 'space', 'spark', 'speak', 'speed', 'sphere', 'spiral', 'split', 'spring', 'square',
+        'stable', 'stack', 'stage', 'stamp', 'stand', 'start', 'state', 'static', 'status', 'steady',
+        'steel', 'step', 'stick', 'still', 'stock', 'stone', 'store', 'storm', 'story', 'stream',
+        'street', 'stress', 'strict', 'strike', 'string', 'stripe', 'strong', 'studio', 'study', 'style',
+        'submit', 'subtle', 'sudden', 'summer', 'summit', 'super', 'supply', 'surface', 'surge', 'switch',
+        'symbol', 'syntax', 'system', 'table', 'tablet', 'tactile', 'talent', 'target', 'taste', 'teach',
+        'tempo', 'tender', 'tennis', 'thank', 'theme', 'theory', 'thick', 'think', 'third', 'thread',
+        'three', 'thrive', 'thumb', 'ticket', 'tight', 'timber', 'timer', 'title', 'today', 'toggle',
+        'token', 'topic', 'total', 'touch', 'toward', 'tower', 'trace', 'track', 'trade', 'trail',
+        'train', 'trait', 'travel', 'treat', 'trend', 'trial', 'trick', 'trigger', 'triple', 'trophy',
+        'truck', 'trust', 'truth', 'tunnel', 'turbo', 'twist', 'typing', 'ultra', 'under', 'union',
+        'unique', 'unit', 'unity', 'update', 'upper', 'urban', 'usage', 'useful', 'vacuum', 'valid',
+        'valley', 'value', 'valve', 'vapor', 'vector', 'velvet', 'vendor', 'verify', 'version', 'vertex',
+        'vessel', 'vibrant', 'video', 'view', 'vigor', 'violet', 'virtual', 'vision', 'visual', 'vital',
+        'vivid', 'vocal', 'voice', 'volume', 'voyage', 'wafer', 'wagon', 'wander', 'warmth', 'watch',
+        'water', 'wealth', 'weapon', 'weather', 'weave', 'weekly', 'weight', 'welcome', 'whale', 'wheel',
+        'where', 'which', 'while', 'white', 'whole', 'width', 'window', 'winter', 'wisdom', 'within',
+        'wonder', 'wooden', 'worker', 'world', 'worthy', 'wrist', 'write', 'writer', 'xenon', 'yacht',
+        'yellow', 'yield', 'young', 'youth', 'zebra', 'zenith', 'zero', 'zesty', 'zigzag', 'zipper',
+        'zodiac', 'zone', 'zoom'
+      ];
+
+      const LAYOUTS = {
+        ANSI: {
+          name: 'ANSI (US QWERTY)',
+          type: 'ANSI',
+          keyCount: 61,
+          homeRow: { LP: 'a', LR: 's', LM: 'd', LI: 'f', RI: 'j', RM: 'k', RR: 'l', RP: ';' },
+          rows: [
+            [
+              k('`', ['`', '~'], 'LP'), k('1', ['1', '!'], 'LP'), k('2', ['2', '@'], 'LR'), k('3', ['3', '#'], 'LM'),
+              k('4', ['4', '$'], 'LI'), k('5', ['5', '%'], 'LI'), k('6', ['6', '^'], 'RI'), k('7', ['7', '&'], 'RI'),
+              k('8', ['8', '*'], 'RM'), k('9', ['9', '('], 'RR'), k('0', ['0', ')'], 'RP'), k('-', ['-', '_'], 'RP'),
+              k('=', ['=', '+'], 'RP'), k('Bksp', ['Backspace'], 'RP', 8)
+            ],
+            [
+              k('Tab', ['Tab'], 'LP', 6), k('q', ['q', 'Q'], 'LP'), k('w', ['w', 'W'], 'LR'), k('e', ['e', 'E'], 'LM'),
+              k('r', ['r', 'R'], 'LI'), k('t', ['t', 'T'], 'LI'), k('y', ['y', 'Y'], 'RI'), k('u', ['u', 'U'], 'RI'),
+              k('i', ['i', 'I'], 'RM'), k('o', ['o', 'O'], 'RR'), k('p', ['p', 'P'], 'RP'), k('[', ['[', '{'], 'RP'),
+              k(']', [']', '}'], 'RP'), k('\\', ['\\', '|'], 'RP', 6)
+            ],
+            [
+              k('Caps', ['CapsLock'], 'LP', 7), k('a', ['a', 'A'], 'LP'), k('s', ['s', 'S'], 'LR'), k('d', ['d', 'D'], 'LM'),
+              k('f', ['f', 'F'], 'LI'), k('g', ['g', 'G'], 'LI'), k('h', ['h', 'H'], 'RI'), k('j', ['j', 'J'], 'RI'),
+              k('k', ['k', 'K'], 'RM'), k('l', ['l', 'L'], 'RR'), k(';', [';', ':'], 'RP'), k("'", ["'", '"'], 'RP'),
+              k('Enter', ['Enter'], 'RP', 9)
+            ],
+            [
+              k('Shift', ['Shift'], 'LP', 9), k('z', ['z', 'Z'], 'LP'), k('x', ['x', 'X'], 'LR'), k('c', ['c', 'C'], 'LM'),
+              k('v', ['v', 'V'], 'LI'), k('b', ['b', 'B'], 'LI'), k('n', ['n', 'N'], 'RI'), k('m', ['m', 'M'], 'RI'),
+              k(',', [',', '<'], 'RM'), k('.', ['.', '>'], 'RR'), k('/', ['/', '?'], 'RP'), k('Shift', ['Shift'], 'RP', 11)
+            ],
+            [
+              k('Ctrl', ['Control'], 'LP', 5), k('Win', ['Meta'], 'LP', 5), k('Alt', ['Alt'], 'TH', 5),
+              k('Space', [' '], 'TH', 25),
+              k('Alt', ['Alt'], 'TH', 5), k('Fn', ['Fn'], 'RP', 5), k('Menu', ['ContextMenu'], 'RP', 5), k('Ctrl', ['Control'], 'RP', 5)
+            ]
+          ],
+          diagnosticPassages: [
+            "the quick brown fox jumps over a lazy dog while steady posture keeps every key within easy reach. typing smoothly requires steady rhythm, accurate finger placement, and calm focus across all zones.",
+            "good typing habits remove extra motion so your hands stay centered on the home row. practice each tricky letter, keep your wrists relaxed, and build lasting speed with clean precision."
+          ],
+          generalPassages: [
+            "responsive mechanical switches reward light, deliberate keystrokes rather than heavy bottoming out. focus on smooth transitions between left and right hands to raise your sustained typing speed.",
+            "developing reliable muscle memory takes short, focused sessions. when you notice a hesitation on a specific symbol or corner key, slow down slightly and let accuracy lead your pace."
+          ],
+          wordBank: EN_WORD_BANK
+        },
+
+        'ISO-IT': {
+          name: 'ISO-IT (Italian QWERTY)',
+          type: 'ISO',
+          keyCount: 62,
+          homeRow: { LP: 'a', LR: 's', LM: 'd', LI: 'f', RI: 'j', RM: 'k', RR: 'l', RP: 'ò' },
+          rows: [
+            [
+              k('\\', ['\\', '|'], 'LP'), k('1', ['1', '!'], 'LP'), k('2', ['2', '"'], 'LR'), k('3', ['3', '£'], 'LM'),
+              k('4', ['4', '$'], 'LI'), k('5', ['5', '%'], 'LI'), k('6', ['6', '&'], 'RI'), k('7', ['7', '/'], 'RI'),
+              k('8', ['8', '('], 'RM'), k('9', ['9', ')'], 'RR'), k('0', ['0', '='], 'RP'), k("'", ["'", '?'], 'RP'),
+              k('ì', ['ì', '^'], 'RP'), k('Bksp', ['Backspace'], 'RP', 8)
+            ],
+            [
+              k('Tab', ['Tab'], 'LP', 6), k('q', ['q', 'Q'], 'LP'), k('w', ['w', 'W'], 'LR'), k('e', ['e', 'E'], 'LM'),
+              k('r', ['r', 'R'], 'LI'), k('t', ['t', 'T'], 'LI'), k('y', ['y', 'Y'], 'RI'), k('u', ['u', 'U'], 'RI'),
+              k('i', ['i', 'I'], 'RM'), k('o', ['o', 'O'], 'RR'), k('p', ['p', 'P'], 'RP'), k('è', ['è', 'é'], 'RP'),
+              k('+', ['+', '*'], 'RP'), k('Enter', ['Enter'], 'RP', 6, 'iso-enter-top')
+            ],
+            [
+              k('Caps', ['CapsLock'], 'LP', 7), k('a', ['a', 'A'], 'LP'), k('s', ['s', 'S'], 'LR'), k('d', ['d', 'D'], 'LM'),
+              k('f', ['f', 'F'], 'LI'), k('g', ['g', 'G'], 'LI'), k('h', ['h', 'H'], 'RI'), k('j', ['j', 'J'], 'RI'),
+              k('k', ['k', 'K'], 'RM'), k('l', ['l', 'L'], 'RR'), k('ò', ['ò', 'ç'], 'RP'), k('à', ['à', '°'], 'RP'),
+              k('ù', ['ù', '§'], 'RP'), k('', ['Enter'], 'RP', 5, 'iso-enter-bottom')
+            ],
+            [
+              k('Shift', ['Shift'], 'LP', 5), k('<', ['<', '>'], 'LP'), k('z', ['z', 'Z'], 'LP'), k('x', ['x', 'X'], 'LR'),
+              k('c', ['c', 'C'], 'LM'), k('v', ['v', 'V'], 'LI'), k('b', ['b', 'B'], 'LI'), k('n', ['n', 'N'], 'RI'),
+              k('m', ['m', 'M'], 'RI'), k(',', [',', ';'], 'RM'), k('.', ['.', ':'], 'RR'), k('-', ['-', '_'], 'RP'),
+              k('Shift', ['Shift'], 'RP', 11)
+            ],
+            [
+              k('Ctrl', ['Control'], 'LP', 5), k('Win', ['Meta'], 'LP', 5), k('Alt', ['Alt'], 'TH', 5),
+              k('Space', [' '], 'TH', 25),
+              k('AltGr', ['AltGraph'], 'TH', 5), k('Fn', ['Fn'], 'RP', 5), k('Menu', ['ContextMenu'], 'RP', 5), k('Ctrl', ['Control'], 'RP', 5)
+            ]
+          ],
+          diagnosticPassages: [
+            "una buona postura è ideale per scrivere più velocemente e con meno errori. così ogni dito resta vicino alla riga centrale, migliorando precisione, ritmo e fluidità su tutte le lettere accentate.",
+            "scrivere bene in italiano richiede controllo su accenti come è, ò, à, ù e ì. mantieni le mani rilassate, guarda lo schermo e lascia che la memoria muscolare guidi ogni tasto."
+          ],
+          generalPassages: [
+            "la pratica costante trasforma la digitazione in un gesto naturale. concentrati prima sulla precisione, perché la velocità cresce da sola quando le dita non esitano mai.",
+            "ogni sessione breve aiuta a consolidare il movimento corretto delle dita sulla tastiera. evita di forzare il ritmo e cerca una cadenza uniforme e leggera."
+          ],
+          wordBank: [
+            'acqua', 'adesso', 'albero', 'almeno', 'amico', 'amore', 'anche', 'ancora', 'angolo', 'aperto',
+            'argento', 'arrivo', 'attimo', 'azione', 'azzurro', 'banca', 'basso', 'bello', 'bianco', 'bisogno',
+            'bosco', 'breve', 'buono', 'caffè', 'caldo', 'calma', 'camera', 'campo', 'canale', 'capire',
+            'carta', 'causa', 'città', 'centro', 'certo', 'chiaro', 'chiave', 'cielo', 'cinque', 'classe',
+            'clima', 'codice', 'colore', 'comodo', 'comune', 'conto', 'copia', 'corpo', 'corso', 'così',
+            'creare', 'cuore', 'curioso', 'davanti', 'dentro', 'destra', 'dieci', 'digitare', 'diritto', 'dito',
+            'dolce', 'domani', 'doppio', 'dubbio', 'effetto', 'energia', 'entrare', 'errore', 'esempio', 'estate',
+            'età', 'evitare', 'facile', 'famiglia', 'fatto', 'felice', 'ferro', 'festa', 'fiducia', 'figura',
+            'finale', 'finestra', 'fiore', 'firma', 'fisso', 'fiume', 'flusso', 'foglia', 'fondo', 'forma',
+            'forte', 'forza', 'frase', 'freddo', 'fresco', 'fronte', 'frutto', 'fuoco', 'fuori', 'futuro',
+            'gatto', 'gente', 'gesto', 'giallo', 'gioco', 'gioia', 'giorno', 'giovane', 'giù', 'giusto',
+            'grado', 'grande', 'grazie', 'grigio', 'gruppo', 'guida', 'gusto', 'idea', 'ieri', 'impegno',
+            'indice', 'inizio', 'insieme', 'intero', 'inverno', 'isola', 'lago', 'largo', 'lavoro', 'legge',
+            'leggero', 'legno', 'lento', 'lettera', 'libertà', 'libero', 'libro', 'limite', 'linea', 'lingua',
+            'lista', 'livello', 'logica', 'luce', 'luna', 'lungo', 'luogo', 'mano', 'mare', 'margine',
+            'materia', 'mattina', 'meglio', 'memoria', 'mente', 'mentre', 'mercato', 'mese', 'metà', 'metodo',
+            'mezzo', 'minimo', 'minuto', 'misura', 'mobile', 'modello', 'moderno', 'modo', 'molto', 'momento',
+            'mondo', 'monte', 'morbido', 'motivo', 'motore', 'muro', 'musica', 'natura', 'nave', 'nebbia',
+            'nero', 'nessuno', 'neve', 'niente', 'nome', 'nord', 'norma', 'nota', 'notte', 'novità',
+            'numero', 'nuovo', 'nuvola', 'occhio', 'odore', 'oggetto', 'oggi', 'ogni', 'oltre', 'ombra',
+            'onda', 'opera', 'oppure', 'ordine', 'origine', 'oro', 'oscurità', 'pace', 'paese', 'pagina',
+            'palazzo', 'pane', 'parco', 'parlare', 'parola', 'parte', 'passo', 'pausa', 'penna', 'pensare',
+            'perché', 'perfetto', 'periodo', 'però', 'persona', 'peso', 'pezzo', 'piano', 'pianta', 'piazza',
+            'piccolo', 'piede', 'pieno', 'pietra', 'pioggia', 'pista', 'più', 'poco', 'poesia', 'ponte',
+            'porta', 'porto', 'posto', 'potere', 'pratica', 'prato', 'preciso', 'presto', 'prezzo', 'prima',
+            'primo', 'privato', 'prova', 'pulito', 'punto', 'puro', 'quadro', 'qualche', 'qualità', 'quando',
+            'quanto', 'quarto', 'quattro', 'quello', 'questo', 'qui', 'quindi', 'quota', 'radice', 'radio',
+            'raggio', 'ragione', 'ramo', 'rapido', 'raro', 'reale', 'realtà', 'regalo', 'regione', 'regola',
+            'respiro', 'resto', 'rete', 'ricerca', 'ricordo', 'riga', 'riposo', 'rischio', 'risposta', 'ritmo',
+            'ritorno', 'roccia', 'rosa', 'rosso', 'rotta', 'rumore', 'ruolo', 'ruota', 'sabbia', 'sale',
+            'salto', 'salute', 'sapere', 'sapore', 'sbaglio', 'scala', 'scambio', 'scarpa', 'scelta', 'scena',
+            'schema', 'scienza', 'scopo', 'scrivere', 'scuola', 'scuro', 'secolo', 'secondo', 'segnale', 'segno',
+            'segreto', 'semplice', 'sempre', 'senso', 'senza', 'sera', 'sereno', 'serie', 'serio', 'servizio',
+            'sette', 'settore', 'sfera', 'sfida', 'sforzo', 'sguardo', 'sicuro', 'silenzio', 'simbolo', 'simile',
+            'sincero', 'singolo', 'sinistra', 'sistema', 'società', 'sogno', 'sole', 'solido', 'solo', 'somma',
+            'sopra', 'sorriso', 'sorte', 'sotto', 'spazio', 'spalla', 'specchio', 'spesso', 'spiaggia', 'spirito',
+            'sport', 'squadra', 'stabile', 'stagione', 'stampa', 'stanza', 'stato', 'stella', 'stesso', 'stile',
+            'storia', 'strada', 'strano', 'strato', 'stretto', 'studio', 'subito', 'successo', 'suono', 'tabella',
+            'taglio', 'talento', 'tanto', 'tardi', 'tasca', 'tasto', 'tastiera', 'tavolo', 'tazza', 'tecnica',
+            'tema', 'tempo', 'tenda', 'teoria', 'termine', 'terra', 'terzo', 'tesoro', 'testa', 'testo',
+            'tetto', 'tipo', 'titolo', 'tono', 'torre', 'totale', 'traccia', 'tramonto', 'treno', 'troppo',
+            'turno', 'tutto', 'ufficio', 'uguale', 'ultimo', 'umano', 'unico', 'unione', 'unità', 'universo',
+            'urbano', 'usare', 'uscita', 'utile', 'valido', 'valle', 'valore', 'vapore', 'vaso', 'vecchio',
+            'vedere', 'vela', 'veloce', 'velocità', 'venerdì', 'vento', 'verbo', 'verde', 'verità', 'vero',
+            'verso', 'vertice', 'vetro', 'viaggio', 'vicino', 'video', 'vigore', 'villa', 'vino', 'viola',
+            'virtù', 'visione', 'visita', 'vista', 'vita', 'vitale', 'vittoria', 'vivace', 'voce', 'voglia',
+            'volo', 'volontà', 'volta', 'volume', 'voto', 'vuoto', 'zaino', 'zero', 'zitto', 'zona', 'zucchero'
+          ]
+        },
+
+        'ISO-UK': {
+          name: 'ISO-UK (British QWERTY)',
+          type: 'ISO',
+          keyCount: 62,
+          homeRow: { LP: 'a', LR: 's', LM: 'd', LI: 'f', RI: 'j', RM: 'k', RR: 'l', RP: ';' },
+          rows: [
+            [
+              k('`', ['`', '¬'], 'LP'), k('1', ['1', '!'], 'LP'), k('2', ['2', '"'], 'LR'), k('3', ['3', '£'], 'LM'),
+              k('4', ['4', '$'], 'LI'), k('5', ['5', '%'], 'LI'), k('6', ['6', '^'], 'RI'), k('7', ['7', '&'], 'RI'),
+              k('8', ['8', '*'], 'RM'), k('9', ['9', '('], 'RR'), k('0', ['0', ')'], 'RP'), k('-', ['-', '_'], 'RP'),
+              k('=', ['=', '+'], 'RP'), k('Bksp', ['Backspace'], 'RP', 8)
+            ],
+            [
+              k('Tab', ['Tab'], 'LP', 6), k('q', ['q', 'Q'], 'LP'), k('w', ['w', 'W'], 'LR'), k('e', ['e', 'E'], 'LM'),
+              k('r', ['r', 'R'], 'LI'), k('t', ['t', 'T'], 'LI'), k('y', ['y', 'Y'], 'RI'), k('u', ['u', 'U'], 'RI'),
+              k('i', ['i', 'I'], 'RM'), k('o', ['o', 'O'], 'RR'), k('p', ['p', 'P'], 'RP'), k('[', ['[', '{'], 'RP'),
+              k(']', [']', '}'], 'RP'), k('Enter', ['Enter'], 'RP', 6, 'iso-enter-top')
+            ],
+            [
+              k('Caps', ['CapsLock'], 'LP', 7), k('a', ['a', 'A'], 'LP'), k('s', ['s', 'S'], 'LR'), k('d', ['d', 'D'], 'LM'),
+              k('f', ['f', 'F'], 'LI'), k('g', ['g', 'G'], 'LI'), k('h', ['h', 'H'], 'RI'), k('j', ['j', 'J'], 'RI'),
+              k('k', ['k', 'K'], 'RM'), k('l', ['l', 'L'], 'RR'), k(';', [';', ':'], 'RP'), k("'", ["'", '@'], 'RP'),
+              k('#', ['#', '~'], 'RP'), k('', ['Enter'], 'RP', 5, 'iso-enter-bottom')
+            ],
+            [
+              k('Shift', ['Shift'], 'LP', 5), k('\\', ['\\', '|'], 'LP'), k('z', ['z', 'Z'], 'LP'), k('x', ['x', 'X'], 'LR'),
+              k('c', ['c', 'C'], 'LM'), k('v', ['v', 'V'], 'LI'), k('b', ['b', 'B'], 'LI'), k('n', ['n', 'N'], 'RI'),
+              k('m', ['m', 'M'], 'RI'), k(',', [',', '<'], 'RM'), k('.', ['.', '>'], 'RR'), k('/', ['/', '?'], 'RP'),
+              k('Shift', ['Shift'], 'RP', 11)
+            ],
+            [
+              k('Ctrl', ['Control'], 'LP', 5), k('Win', ['Meta'], 'LP', 5), k('Alt', ['Alt'], 'TH', 5),
+              k('Space', [' '], 'TH', 25),
+              k('AltGr', ['AltGraph'], 'TH', 5), k('Fn', ['Fn'], 'RP', 5), k('Menu', ['ContextMenu'], 'RP', 5), k('Ctrl', ['Control'], 'RP', 5)
+            ]
+          ],
+          diagnosticPassages: [
+            "the quick brown fox jumps over a lazy dog while steady typing habits keep your hands centred on the home row. steady rhythm, clean accuracy, and relaxed wrists make every typing session effortless.",
+            "practising on an iso layout helps you master the shorter left shift and crisp punctuation keys like # and '. focus on consistent finger travel and smooth, even pacing."
+          ],
+          generalPassages: [
+            "colourful keycaps and tactile switches feel great, yet true typing speed comes from calm precision. keep your eyes on the upcoming word and let your fingers glide naturally.",
+            "short daily drills build lasting muscle memory far better than long, tiring marathons. notice which keys cause slight pauses and refine them with deliberate control."
+          ],
+          wordBank: EN_WORD_BANK.concat(['colour', 'centre', 'favour', 'flavour', 'honour', 'labour', 'neighbour', 'practise', 'programme', 'theatre'])
+        },
+
+        'ISO-DE': {
+          name: 'ISO-DE (German QWERTZ)',
+          type: 'ISO',
+          keyCount: 62,
+          homeRow: { LP: 'a', LR: 's', LM: 'd', LI: 'f', RI: 'j', RM: 'k', RR: 'l', RP: 'ö' },
+          rows: [
+            [
+              k('^', ['^', '°'], 'LP'), k('1', ['1', '!'], 'LP'), k('2', ['2', '"'], 'LR'), k('3', ['3', '§'], 'LM'),
+              k('4', ['4', '$'], 'LI'), k('5', ['5', '%'], 'LI'), k('6', ['6', '&'], 'RI'), k('7', ['7', '/'], 'RI'),
+              k('8', ['8', '('], 'RM'), k('9', ['9', ')'], 'RR'), k('0', ['0', '='], 'RP'), k('ß', ['ß', '?'], 'RP'),
+              k('´', ['´', '`'], 'RP'), k('Bksp', ['Backspace'], 'RP', 8)
+            ],
+            [
+              k('Tab', ['Tab'], 'LP', 6), k('q', ['q', 'Q'], 'LP'), k('w', ['w', 'W'], 'LR'), k('e', ['e', 'E'], 'LM'),
+              k('r', ['r', 'R'], 'LI'), k('t', ['t', 'T'], 'LI'), k('z', ['z', 'Z'], 'RI'), k('u', ['u', 'U'], 'RI'),
+              k('i', ['i', 'I'], 'RM'), k('o', ['o', 'O'], 'RR'), k('p', ['p', 'P'], 'RP'), k('ü', ['ü', 'Ü'], 'RP'),
+              k('+', ['+', '*'], 'RP'), k('Enter', ['Enter'], 'RP', 6, 'iso-enter-top')
+            ],
+            [
+              k('Caps', ['CapsLock'], 'LP', 7), k('a', ['a', 'A'], 'LP'), k('s', ['s', 'S'], 'LR'), k('d', ['d', 'D'], 'LM'),
+              k('f', ['f', 'F'], 'LI'), k('g', ['g', 'G'], 'LI'), k('h', ['h', 'H'], 'RI'), k('j', ['j', 'J'], 'RI'),
+              k('k', ['k', 'K'], 'RM'), k('l', ['l', 'L'], 'RR'), k('ö', ['ö', 'Ö'], 'RP'), k('ä', ['ä', 'Ä'], 'RP'),
+              k('#', ['#', "'"], 'RP'), k('', ['Enter'], 'RP', 5, 'iso-enter-bottom')
+            ],
+            [
+              k('Shift', ['Shift'], 'LP', 5), k('<', ['<', '>'], 'LP'), k('y', ['y', 'Y'], 'LP'), k('x', ['x', 'X'], 'LR'),
+              k('c', ['c', 'C'], 'LM'), k('v', ['v', 'V'], 'LI'), k('b', ['b', 'B'], 'LI'), k('n', ['n', 'N'], 'RI'),
+              k('m', ['m', 'M'], 'RI'), k(',', [',', ';'], 'RM'), k('.', ['.', ':'], 'RR'), k('-', ['-', '_'], 'RP'),
+              k('Shift', ['Shift'], 'RP', 11)
+            ],
+            [
+              k('Ctrl', ['Control'], 'LP', 5), k('Win', ['Meta'], 'LP', 5), k('Alt', ['Alt'], 'TH', 5),
+              k('Space', [' '], 'TH', 25),
+              k('AltGr', ['AltGraph'], 'TH', 5), k('Fn', ['Fn'], 'RP', 5), k('Menu', ['ContextMenu'], 'RP', 5), k('Ctrl', ['Control'], 'RP', 5)
+            ]
+          ],
+          diagnosticPassages: [
+            "eine ruhige haltung sorgt für kurze wege und präzises tippen. mit ruhigem rhythmus treffen deine finger sicher alle umlaute wie ä, ö, ü sowie das ß und bleiben entspannt auf der grundreihe.",
+            "schnelles schreiben entsteht durch sauberkeit und gleichmäßige bewegungen. achte auf den wechsel zwischen z und y im deutschen layout und halte deine handgelenke locker."
+          ],
+          generalPassages: [
+            "regelmäßiges üben verbessert sowohl deine geschwindigkeit als auch deine genauigkeit spürbar. bleibe konzentriert, vermeide unnötige hektik und vertraue auf dein muskelgedächtnis.",
+            "präzise mechanische tastaturen belohnen leichte, gezielte anschläge. wenn ein bestimmter buchstabe langsamer ist, übe ihn ruhig und gleichmäßig im fluss."
+          ],
+          wordBank: [
+            'abend', 'aber', 'acht', 'aktiv', 'allein', 'alltag', 'anfang', 'angebot', 'anker', 'antwort',
+            'apfel', 'arbeit', 'archiv', 'artikel', 'atmen', 'aufbau', 'aufgabe', 'auge', 'auswahl', 'autor',
+            'bahn', 'bald', 'ball', 'bank', 'basis', 'bauen', 'baum', 'bedarf', 'beginn', 'begriff',
+            'beispiel', 'bereit', 'berg', 'bericht', 'beruf', 'besser', 'besuch', 'betrieb', 'bewegung', 'bild',
+            'bildung', 'blatt', 'blau', 'bleiben', 'blick', 'blitz', 'block', 'blume', 'boden', 'bogen',
+            'braun', 'breit', 'brief', 'brille', 'bringen', 'brot', 'brücke', 'bruder', 'buch', 'bühne',
+            'bunt', 'büro', 'chance', 'code', 'dach', 'dafür', 'damit', 'danach', 'danke', 'daten',
+            'datum', 'dauer', 'daumen', 'decke', 'denken', 'detail', 'deutsch', 'dialog', 'dicht', 'dienst',
+            'digital', 'direkt', 'doppelt', 'dorf', 'draußen', 'drehen', 'drei', 'druck', 'duft', 'dunkel',
+            'dünn', 'durch', 'dürfen', 'dynamik', 'ebene', 'echt', 'ecke', 'effekt', 'ehrlich', 'eigen',
+            'einfach', 'einfluss', 'eingang', 'einheit', 'einmal', 'einsatz', 'einzeln', 'eisen', 'elegant', 'element',
+            'eltern', 'ende', 'endlich', 'energie', 'engel', 'enorm', 'entwurf', 'erde', 'erfolg', 'erfüllen',
+            'ergebnis', 'erhöhen', 'erkennen', 'erklären', 'erleben', 'ernst', 'erreichen', 'ersatz', 'erst', 'erzählen',
+            'essen', 'etwas', 'europa', 'exakt', 'experte', 'extra', 'fabrik', 'fach', 'faden', 'fähig',
+            'fahren', 'faktor', 'fall', 'falsch', 'familie', 'fangen', 'farbe', 'fast', 'feder', 'fehler',
+            'feiern', 'fein', 'feld', 'fels', 'fenster', 'ferien', 'fern', 'fertig', 'fest', 'feuer',
+            'figur', 'film', 'filter', 'finden', 'finger', 'firma', 'fisch', 'flach', 'fläche', 'flamme',
+            'flasche', 'fleißig', 'fliegen', 'fließen', 'flug', 'fluss', 'fokus', 'folge', 'fördern', 'form',
+            'format', 'formel', 'foto', 'frage', 'frei', 'freiheit', 'fremd', 'freude', 'freund', 'frieden',
+            'frisch', 'frist', 'froh', 'front', 'frucht', 'früh', 'frühling', 'fühlen', 'führen', 'fülle',
+            'fünf', 'funke', 'funktion', 'fuß', 'gabel', 'gang', 'ganz', 'garten', 'gast', 'gebäude',
+            'geben', 'gebiet', 'gedanke', 'geduld', 'gefühl', 'gegen', 'gegend', 'gehen', 'geist', 'gelb',
+            'geld', 'gelingen', 'genau', 'genial', 'genießen', 'genug', 'gerade', 'gerät', 'gerecht', 'gering',
+            'gesamt', 'geschäft', 'geschenk', 'gesetz', 'gesicht', 'gespräch', 'gestalt', 'gestern', 'gesund', 'gewicht',
+            'gewinn', 'gewiss', 'gipfel', 'gitter', 'glanz', 'glas', 'glatt', 'glaube', 'gleich', 'gleis',
+            'glocke', 'glück', 'gold', 'grad', 'grafik', 'granit', 'gras', 'grau', 'greifen', 'grenze',
+            'griff', 'groß', 'größe', 'grün', 'grund', 'gruppe', 'gruß', 'gültig', 'günstig', 'gut',
+            'hafen', 'halb', 'hälfte', 'halle', 'hallo', 'halten', 'hammer', 'hand', 'handel', 'harmonie',
+            'hart', 'häufig', 'haupt', 'haus', 'heben', 'heft', 'heimat', 'heiß', 'heiter', 'helfen',
+            'hell', 'herbst', 'herkunft', 'herz', 'heute', 'hier', 'hilfe', 'himmel', 'hinweis', 'hitze',
+            'hobby', 'hoch', 'hoffen', 'höflich', 'höhe', 'höhle', 'holen', 'holz', 'honig', 'hören',
+            'horizont', 'hotel', 'hübsch', 'hügel', 'humor', 'hundert', 'hürde', 'hütte', 'ideal', 'idee',
+            'immer', 'import', 'impuls', 'index', 'info', 'inhalt', 'innen', 'insel', 'instinkt', 'intensiv',
+            'intern', 'internet', 'jacke', 'jahr', 'jährlich', 'jeder', 'jedoch', 'jemand', 'jetzt', 'journal',
+            'jugend', 'jung', 'kabel', 'kaffee', 'kalt', 'kälte', 'kamera', 'kampf', 'kanal', 'kante',
+            'kapitel', 'karte', 'käse', 'kasse', 'katalog', 'katze', 'kaufen', 'kaum', 'keller', 'kennen',
+            'kenntnis', 'keramik', 'kern', 'kerze', 'kette', 'kind', 'kino', 'kirche', 'kissen', 'kiste',
+            'klang', 'klappe', 'klar', 'klären', 'klasse', 'klavier', 'kleid', 'klein', 'klettern', 'klick',
+            'klima', 'klinge', 'klinik', 'klug', 'knapp', 'knopf', 'knoten', 'kochen', 'koffer', 'kohle',
+            'kollege', 'komfort', 'komma', 'kommen', 'kompakt', 'kompass', 'komplex', 'könig', 'können', 'konsole',
+            'kontakt', 'konto', 'kontrast', 'konzept', 'konzert', 'kopf', 'kopie', 'korb', 'korn', 'körper',
+            'korrekt', 'kosmos', 'kosten', 'kraft', 'kräftig', 'kranz', 'kreativ', 'kreis', 'kreuz', 'kristall',
+            'kritik', 'krone', 'krug', 'küche', 'kuchen', 'kugel', 'kühl', 'kühn', 'kultur', 'kunde',
+            'künftig', 'kunst', 'künstler', 'kupfer', 'kuppel', 'kurs', 'kurve', 'kurz', 'kürze', 'küste',
+            'labor', 'lächeln', 'lachen', 'laden', 'lage', 'lager', 'lampe', 'land', 'lang', 'länge',
+            'langsam', 'laser', 'lassen', 'lässig', 'last', 'laterne', 'laub', 'lauf', 'laufen', 'laune',
+            'laut', 'layout', 'leben', 'lebendig', 'lecker', 'leder', 'leer', 'legen', 'lehre', 'lehrer',
+            'leicht', 'leise', 'leistung', 'leiten', 'leiter', 'lektion', 'lenken', 'lernen', 'lesen', 'letzte',
+            'leuchten', 'leute', 'lexikon', 'licht', 'liebe', 'lieber', 'lied', 'liefern', 'liegen', 'linie',
+            'links', 'linse', 'liste', 'liter', 'lizenz', 'loben', 'loch', 'locker', 'löffel', 'logik',
+            'logisch', 'logo', 'lohn', 'lokal', 'löschen', 'lösen', 'lösung', 'löwe', 'loyal', 'lücke',
+            'luft', 'lüften', 'lupe', 'lust', 'lustig', 'luxus', 'lyrik', 'machen', 'macht', 'mächtig',
+            'mädchen', 'magazin', 'magie', 'magnet', 'mahlzeit', 'malen', 'maler', 'manchmal', 'mangel', 'mantel',
+            'manuell', 'mappe', 'märchen', 'marke', 'markt', 'marmor', 'maschine', 'maske', 'maß', 'masse',
+            'mäßig', 'massiv', 'maßstab', 'material', 'matrix', 'matt', 'mauer', 'maus', 'maximal', 'mechanik',
+            'medien', 'medium', 'medizin', 'meer', 'mehl', 'mehr', 'mehrheit', 'meile', 'meinen', 'meinung',
+            'meist', 'meister', 'melden', 'melodie', 'menge', 'mensch', 'mental', 'mentor', 'menü', 'merken',
+            'merkmal', 'messe', 'messen', 'messer', 'messung', 'metall', 'meter', 'methode', 'metro', 'miete',
+            'mikrofon', 'milch', 'mild', 'milieu', 'million', 'minder', 'mineral', 'minimal', 'minus', 'minute',
+            'mischen', 'mischung', 'mission', 'mitte', 'mitteilen', 'mittel', 'mittler', 'mixen', 'möbel', 'mobil',
+            'mode', 'modell', 'modern', 'modul', 'modus', 'mögen', 'möglich', 'moment', 'monat', 'mond',
+            'monitor', 'montag', 'montage', 'moral', 'morgen', 'mosaik', 'motiv', 'motor', 'motto', 'müde',
+            'mühe', 'mühle', 'mühsam', 'mund', 'munter', 'münze', 'murmeln', 'muschel', 'museum', 'musik',
+            'muskel', 'muße', 'müssen', 'muster', 'mut', 'mutig', 'mutter', 'mütze', 'mystik', 'mythos',
+            'nach', 'nachbar', 'nachdem', 'nachher', 'nachname', 'nachricht', 'nächst', 'nacht', 'nachteil', 'nadel',
+            'nagel', 'nahe', 'nähe', 'näher', 'nahrung', 'nahtlos', 'name', 'nämlich', 'nase', 'nass',
+            'nation', 'natur', 'natürlich', 'nebel', 'neben', 'nebenbei', 'nehmen', 'neigen', 'neigung', 'nein',
+            'nennen', 'neon', 'nerv', 'nest', 'nett', 'netto', 'netz', 'neu', 'neuheit', 'neulich',
+            'neun', 'neutral', 'nicht', 'nichts', 'nicken', 'nieder', 'niedrig', 'niemals', 'niemand', 'niveau',
+            'nobel', 'noch', 'nord', 'norden', 'norm', 'normal', 'note', 'notfall', 'notieren', 'nötig',
+            'notiz', 'novelle', 'nuance', 'nüchtern', 'null', 'nummer', 'nuss', 'nutzen', 'nutzer', 'nützlich',
+            'oase', 'oben', 'ober', 'objekt', 'obst', 'obwohl', 'oder', 'ofen', 'offen', 'offenbar',
+            'öffnen', 'öffnung', 'oft', 'öfter', 'ohne', 'ohr', 'okay', 'ökologie', 'ökonomie', 'oktober',
+            'öl', 'olive', 'online', 'oper', 'optik', 'optimal', 'option', 'optisch', 'orange', 'orbit',
+            'orden', 'ordnen', 'ordner', 'ordnung', 'organ', 'orgel', 'orient', 'original', 'orkan', 'ort',
+            'örtlich', 'ost', 'osten', 'oval', 'ozean', 'ozon', 'paar', 'packen', 'paket', 'palast',
+            'palette', 'palme', 'panik', 'panorama', 'papier', 'pappe', 'parade', 'paradies', 'paradox', 'parallel',
+            'parat', 'park', 'parken', 'parodie', 'partei', 'partie', 'partikel', 'partner', 'party', 'pass',
+            'passage', 'passen', 'passend', 'passiv', 'pasta', 'pastell', 'patent', 'patient', 'pause', 'pausieren',
+            'pedal', 'pegel', 'peilen', 'pendel', 'pension', 'perfekt', 'periode', 'perle', 'person', 'personal',
+            'pfad', 'pfahl', 'pfand', 'pfanne', 'pfeffer', 'pfeife', 'pfeil', 'pfeiler', 'pferd', 'pfiff',
+            'pfiffig', 'pflanze', 'pflaster', 'pflege', 'pflegen', 'pflicht', 'pflug', 'pforte', 'pfosten', 'pfote',
+            'pfund', 'pfütze', 'phänomen', 'phase', 'phrase', 'physik', 'piano', 'picknick', 'pigment', 'pille',
+            'pilot', 'pilz', 'pinguin', 'pink', 'pinsel', 'pionier', 'pirat', 'piste', 'pixel', 'pizza',
+            'plakat', 'plan', 'planen', 'planer', 'planet', 'planke', 'planung', 'plasma', 'plastik', 'plateau',
+            'platin', 'platine', 'platt', 'platte', 'platz', 'platzen', 'plaudern', 'plausibel', 'plötzlich', 'plump',
+            'plural', 'plus', 'pochen', 'podest', 'podium', 'poesie', 'poet', 'poetisch', 'pointe', 'pokal',
+            'poker', 'pol', 'polar', 'polieren', 'politik', 'polizei', 'polster', 'polygon', 'pony', 'pool',
+            'populär', 'pore', 'porös', 'portal', 'portion', 'porto', 'porträt', 'pose', 'position', 'positiv',
+            'post', 'posten', 'poster', 'potenz', 'power', 'pracht', 'prächtig', 'präfix', 'prägen', 'prägnant',
+            'praktik', 'praktisch', 'prall', 'prämie', 'prärie', 'präsens', 'präsent', 'präsenz', 'praxis', 'präzise',
+            'preis', 'preisen', 'premiere', 'presse', 'pressen', 'prestige', 'prickeln', 'prima', 'primär', 'prime',
+            'primzahl', 'prinz', 'prinzip', 'prior', 'prise', 'prisma', 'privat', 'probe', 'proben', 'probieren',
+            'problem', 'produkt', 'profi', 'profil', 'profit', 'prognose', 'programm', 'projekt', 'prolog', 'prompt',
+            'pronomen', 'proper', 'prosa', 'prospekt', 'protest', 'proton', 'prototyp', 'provinz', 'prozent', 'prozess',
+            'prüfen', 'prüfer', 'prüfung', 'prunk', 'psalm', 'pseudo', 'psyche', 'publik', 'publikum', 'pudding',
+            'puder', 'puffer', 'pullover', 'puls', 'pulsieren', 'pult', 'pulver', 'puma', 'pumpe', 'pumpen',
+            'punkt', 'punkten', 'pünktlich', 'puppe', 'pur', 'püree', 'purist', 'purpur', 'pushen', 'puste',
+            'putzen', 'puzzle', 'pyramide', 'python', 'quader', 'quadrat', 'qual', 'qualität', 'qualle', 'qualm',
+            'quant', 'quantum', 'quark', 'quart', 'quartal', 'quartett', 'quartier', 'quarz', 'quasi', 'quatsch',
+            'quelle', 'quellen', 'quer', 'queren', 'quetschen', 'queue', 'quick', 'quitt', 'quitte', 'quittung',
+            'quiz', 'quorum', 'quote', 'quotient', 'rabatt', 'rabe', 'radar', 'radeln', 'radial', 'radieren',
+            'radikal', 'radio', 'radius', 'raffen', 'ragen', 'rahm', 'rahmen', 'rakete', 'rallye', 'rampe',
+            'rand', 'rang', 'ranke', 'ranzen', 'rapid', 'rapide', 'rapport', 'rar', 'rarität', 'rasant',
+            'rasch', 'rasen', 'rasieren', 'raspel', 'rasse', 'rast', 'rasten', 'raster', 'rastlos', 'rat',
+            'rate', 'raten', 'rathaus', 'ration', 'rational', 'ratlos', 'ratsam', 'rätsel', 'rätseln', 'ratte',
+            'raub', 'rauch', 'rauchen', 'rauh', 'raum', 'räumen', 'räumlich', 'raunen', 'raus', 'rausch',
+            'rauschen', 'raute', 'reagieren', 'reaktion', 'reaktor', 'real', 'realist', 'realität', 'rebe', 'rebell',
+            'rechen', 'rechnen', 'rechner', 'rechnung', 'recht', 'rechtlich', 'rechts', 'rede', 'reden', 'redlich',
+            'redner', 'referat', 'referenz', 'reflex', 'reform', 'refrain', 'regal', 'rege', 'regel', 'regeln',
+            'regelung', 'regen', 'regie', 'regieren', 'regime', 'region', 'regional', 'register', 'reglos', 'regnen',
+            'regsam', 'regulär', 'regung', 'reh', 'reiben', 'reibung', 'reich', 'reichen', 'reichlich', 'reichtum',
+            'reif', 'reife', 'reifen', 'reihe', 'reihen', 'reim', 'reimen', 'rein', 'reinigen', 'reis',
+            'reise', 'reisen', 'reißen', 'reiten', 'reiter', 'reiz', 'reizen', 'reizend', 'reizvoll', 'reklame',
+            'rekord', 'rektor', 'relais', 'relation', 'relativ', 'relevanz', 'relevant', 'relief', 'religion', 'reling',
+            'remake', 'remis', 'remix', 'rendite', 'rennen', 'renner', 'rentabel', 'rente', 'rentner', 'reparatur',
+            'replik', 'report', 'reporter', 'reprise', 'reptil', 'republik', 'reserve', 'residenz', 'resolut', 'resonanz',
+            'respekt', 'ressort', 'rest', 'restlich', 'restlos', 'resultat', 'resümee', 'retour', 'retten', 'retter',
+            'rettung', 'reue', 'revanche', 'revier', 'revision', 'revival', 'revue', 'rezept', 'rezeptor', 'rhythmus',
+            'richten', 'richter', 'richtig', 'richtung', 'riechen', 'riegel', 'riemen', 'riese', 'rieseln', 'riesig',
+            'riff', 'rille', 'rind', 'rinde', 'ring', 'ringen', 'rings', 'rinne', 'rinnen', 'rippe',
+            'risiko', 'riskant', 'riskieren', 'riss', 'rissig', 'ritt', 'ritter', 'ritual', 'rituell', 'ritus',
+            'ritze', 'ritzen', 'rivale', 'robbe', 'robe', 'roboter', 'robust', 'rock', 'rodeln', 'rodeo',
+            'roggen', 'roh', 'rohling', 'rohr', 'röhre', 'rohstoff', 'rolle', 'rollen', 'roller', 'roman',
+            'romantik', 'romanze', 'rosa', 'rose', 'rosig', 'rosine', 'rost', 'rosten', 'rösten', 'rostig',
+            'rot', 'rotation', 'röte', 'röten', 'rotieren', 'rötlich', 'rotor', 'route', 'routine', 'royal',
+            'rübe', 'rubin', 'rubrik', 'ruck', 'ruckeln', 'rücken', 'rückfahrt', 'rückfall', 'rückgabe', 'rückgang',
+            'rückhalt', 'rückkehr', 'rücklauf', 'rücklicht', 'rucksack', 'rückseite', 'rücksicht', 'rückstand', 'rückweg', 'rückzug',
+            'rudel', 'ruder', 'rudern', 'ruf', 'rufen', 'rufer', 'rüge', 'rügen', 'ruhe', 'ruhelos',
+            'ruhen', 'ruhig', 'ruhm', 'rühmen', 'rühren', 'rührig', 'rührung', 'ruin', 'ruine', 'ruinieren',
+            'rummel', 'rumpf', 'rund', 'runde', 'runden', 'rundgang', 'rundlich', 'rundum', 'rundung', 'rune',
+            'runter', 'runzel', 'rupfen', 'ruß', 'rustikal', 'rüsten', 'rüstig', 'rüstung', 'rute', 'rutsch',
+            'rutsche', 'rutschen', 'rütteln', 'saal', 'saat', 'säbel', 'sache', 'sachlich', 'sachte', 'sack',
+            'säen', 'safari', 'safe', 'safran', 'saft', 'saftig', 'sage', 'säge', 'sagen', 'sägen',
+            'sahne', 'saison', 'saite', 'salat', 'salbe', 'salbei', 'salben', 'saldo', 'salon', 'salopp',
+            'salsa', 'salto', 'salut', 'salz', 'salzen', 'salzig', 'samen', 'sammeln', 'sammler', 'sammlung',
+            'samstag', 'samt', 'samtig', 'sämtlich', 'sand', 'sandale', 'sandig', 'sanft', 'sang', 'sänger',
+            'sanieren', 'sanitär', 'sanktion', 'saphir', 'sardine', 'satin', 'satire', 'satirisch', 'satt', 'sattel',
+            'satteln', 'sättigen', 'satz', 'satzung', 'sauber', 'säubern', 'sauce', 'sauer', 'säuerlich', 'saugen',
+            'sauger', 'säule', 'saum', 'säumen', 'säumig', 'sauna', 'säure', 'sausen', 'savanne', 'scanner',
+            'schach', 'schacht', 'schachtel', 'schade', 'schädel', 'schaden', 'schädlich', 'schaf', 'schäfer', 'schaffen',
+            'schaft', 'schal', 'schale', 'schälen', 'schalk', 'schall', 'schallen', 'schalten', 'schalter', 'schaltung',
+            'scham', 'schämen', 'schanze', 'schar', 'scharf', 'schärfe', 'schärfen', 'scharm', 'scharnier', 'scharren',
+            'schatten', 'schattig', 'schatz', 'schätzen', 'schätzung', 'schau', 'schauen', 'schauer', 'schaufel', 'schaukel',
+            'schaukeln', 'schaum', 'schäumen', 'scheck', 'scheibe', 'scheide', 'scheiden', 'scheidung', 'schein', 'scheinbar',
+            'scheinen', 'scheitel', 'scheitern', 'schelle', 'schelm', 'schelten', 'schema', 'schemel', 'schenkel', 'schenken',
+            'scherbe', 'schere', 'scheren', 'scherz', 'scherzen', 'scheu', 'scheuen', 'scheune', 'schicht', 'schick',
+            'schicken', 'schicksal', 'schieben', 'schieber', 'schief', 'schiefer', 'schielen', 'schiene', 'schier', 'schießen',
+            'schiff', 'schiffen', 'schiffer', 'schild', 'schildern', 'schilf', 'schillern', 'schimmel', 'schimmer', 'schimmern',
+            'schimpfen', 'schinken', 'schippe', 'schirm', 'schirmen', 'schlacht', 'schlaf', 'schläfe', 'schlafen', 'schlaff',
+            'schläfrig', 'schlag', 'schlagen', 'schläger', 'schlamm', 'schlange', 'schlank', 'schlapp', 'schlau', 'schlauch',
+            'schlaufe', 'schlecht', 'schleichen', 'schleier', 'schleife', 'schleifen', 'schleim', 'schlemmen', 'schlendern', 'schleppen',
+            'schleuder', 'schleunig', 'schleuse', 'schlicht', 'schlichten', 'schließen', 'schliff', 'schlimm', 'schlinge', 'schlingen',
+            'schlips', 'schlitten', 'schlitz', 'schlitzen', 'schloss', 'schlosser', 'schlucht', 'schluck', 'schlucken', 'schlummer',
+            'schlund', 'schlupf', 'schlüpfen', 'schlürfen', 'schluss', 'schlüssel', 'schlüssig', 'schmal', 'schmälern', 'schmalz',
+            'schmatzen', 'schmaus', 'schmecken', 'schmeicheln', 'schmeißen', 'schmelz', 'schmelze', 'schmelzen', 'schmerz', 'schmerzen',
+            'schmettern', 'schmied', 'schmiede', 'schmieden', 'schmiegen', 'schmieren', 'schminke', 'schminken', 'schmiss', 'schmökern',
+            'schmollen', 'schmoren', 'schmuck', 'schmücken', 'schmuggel', 'schmunzeln', 'schmusen', 'schmutz', 'schmutzig', 'schnabel',
+            'schnalle', 'schnallen', 'schnalzen', 'schnappen', 'schnaps', 'schnarchen', 'schnattern', 'schnauben', 'schnaufen', 'schnauze',
+            'schnecke', 'schnee', 'schneide', 'schneiden', 'schneider', 'schneidig', 'schneien', 'schneise', 'schnell', 'schneller',
+            'schnippen', 'schnipsel', 'schnitt', 'schnitte', 'schnittig', 'schnitzel', 'schnitzen', 'schnorchel', 'schnüffeln', 'schnuller',
+            'schnupfen', 'schnuppern', 'schnur', 'schnüren', 'schnurren', 'schock', 'schocken', 'schokolade', 'scholle', 'schon',
+            'schön', 'schonen', 'schönheit', 'schonung', 'schopf', 'schöpfen', 'schöpfer', 'schöpfung', 'schorle', 'schornstein',
+            'schoß', 'schote', 'schotter', 'schräg', 'schräge', 'schramme', 'schrank', 'schranke', 'schränken', 'schraube',
+            'schrauben', 'schreck', 'schrecken', 'schrei', 'schreiben', 'schreiber', 'schreien', 'schrein', 'schreiner', 'schreiten',
+            'schrift', 'schrill', 'schritt', 'schroff', 'schrot', 'schrott', 'schrubben', 'schrumpfen', 'schub', 'schublade',
+            'schubsen', 'schüchtern', 'schuh', 'schuld', 'schulden', 'schuldig', 'schule', 'schulen', 'schüler', 'schulter',
+            'schultern', 'schulung', 'schummeln', 'schummer', 'schunkeln', 'schuppe', 'schuppen', 'schüren', 'schürfen', 'schurke',
+            'schurz', 'schürze', 'schuss', 'schüssel', 'schuster', 'schutt', 'schütteln', 'schütten', 'schütter', 'schutz',
+            'schütze', 'schützen', 'schwach', 'schwäche', 'schwächen', 'schwager', 'schwalbe', 'schwall', 'schwamm', 'schwan',
+            'schwanger', 'schwank', 'schwanken', 'schwanz', 'schwappen', 'schwarm', 'schwärmen', 'schwarte', 'schwarz', 'schwärze',
+            'schwatzen', 'schwebe', 'schweben', 'schwefel', 'schweif', 'schweifen', 'schweigen', 'schwein', 'schweiß', 'schweißen',
+            'schweiz', 'schwelgen', 'schwelle', 'schwellen', 'schwemme', 'schwenk', 'schwenken', 'schwer', 'schwere', 'schwerlich',
+            'schwert', 'schwester', 'schwiele', 'schwierig', 'schwimmen', 'schwimmer', 'schwindel', 'schwinden', 'schwinge', 'schwingen',
+            'schwirren', 'schwitzen', 'schwören', 'schwül', 'schwulst', 'schwund', 'schwung', 'schwur', 'sechs', 'sechste',
+            'sechzehn', 'sechzig', 'see', 'seele', 'seelisch', 'seemann', 'seenot', 'seereise', 'segel', 'segeln',
+            'segler', 'segen', 'segment', 'segnen', 'sehen', 'seher', 'sehne', 'sehnen', 'sehnig', 'sehnlich',
+            'sehnsucht', 'sehr', 'seicht', 'seide', 'seiden', 'seife', 'seifen', 'seifig', 'seil', 'seilen',
+            'sein', 'seit', 'seitdem', 'seite', 'seither', 'seitlich', 'seitwärts', 'sekret', 'sekretär', 'sekt',
+            'sekte', 'sektion', 'sektor', 'sekundär', 'sekunde', 'selbe', 'selber', 'selbst', 'selektion', 'selektiv',
+            'sellerie', 'selten', 'seltsam', 'semester', 'seminar', 'semmel', 'senat', 'senator', 'senden', 'sender',
+            'sendung', 'senf', 'sengen', 'senior', 'senke', 'senkel', 'senken', 'senkrecht', 'senkung', 'sensation',
+            'sense', 'sensibel', 'sensor', 'sensorik', 'separat', 'sepia', 'september', 'sequenz', 'serenade', 'serie',
+            'seriell', 'seriös', 'serum', 'server', 'service', 'servieren', 'serviette', 'sesam', 'sessel', 'sesshaft',
+            'set', 'setzen', 'setzer', 'seuche', 'seufzen', 'seufzer', 'shampoo', 'shirt', 'shop', 'shoppen',
+            'show', 'sich', 'sichel', 'sicher', 'sicherlich', 'sichern', 'sicherung', 'sicht', 'sichtbar', 'sichten',
+            'sichtlich', 'sickern', 'sie', 'sieb', 'sieben', 'siebente', 'siebzig', 'sieden', 'siedler', 'siedlung',
+            'sieg', 'siegel', 'siegeln', 'siegen', 'sieger', 'siegreich', 'siehe', 'siesta', 'signal', 'signatur',
+            'signet', 'signieren', 'silbe', 'silber', 'silbern', 'silbrig', 'silikat', 'silikon', 'silizium', 'silo',
+            'silvester', 'simpel', 'sims', 'simulieren', 'simultan', 'sinfonie', 'singen', 'single', 'singular', 'sinken',
+            'sinn', 'sinnen', 'sinnieren', 'sinnig', 'sinnlich', 'sinnlos', 'sinnvoll', 'sinus', 'sippe', 'sirene',
+            'sirup', 'sitte', 'sittich', 'sittlich', 'situation', 'sitz', 'sitzen', 'sitzer', 'sitzung', 'skala',
+            'skalpell', 'skandal', 'skaten', 'skater', 'skelett', 'skepsis', 'skeptiker', 'skeptisch', 'sketch', 'ski',
+            'skizze', 'skizzieren', 'sklave', 'skonto', 'skorpion', 'skript', 'skrupel', 'skulptur', 'skurril', 'slalom',
+            'slang', 'slogan', 'smaragd', 'smart', 'smog', 'smoking', 'snack', 'snob', 'sobald', 'socke',
+            'sockel', 'soda', 'sodann', 'sodass', 'soeben', 'sofa', 'sofern', 'sofort', 'sofortig', 'soft',
+            'software', 'sog', 'sogar', 'sogleich', 'sohle', 'sohn', 'soja', 'solang', 'solange', 'solar',
+            'solarium', 'solch', 'sold', 'soldat', 'sole', 'solid', 'solide', 'solist', 'solitär', 'soll',
+            'sollen', 'solo', 'solvent', 'somit', 'sommer', 'sonate', 'sonde', 'sonder', 'sonderbar', 'sondern',
+            'sonders', 'sondieren', 'sonett', 'song', 'sonne', 'sonnen', 'sonnig', 'sonntag', 'sonor', 'sonst',
+            'sonstig', 'sooft', 'sopran', 'sorbet', 'sorge', 'sorgen', 'sorgfalt', 'sorglos', 'sorgsam', 'sorte',
+            'sortieren', 'sortiment', 'soße', 'soul', 'sound', 'souverän', 'souvenir', 'soweit', 'sowie', 'sowieso',
+            'sowohl', 'sozial', 'sozusagen', 'spachtel', 'spagat', 'spähen', 'späher', 'spalier', 'spalt', 'spalte',
+            'spalten', 'spaltung', 'span', 'spange', 'spannen', 'spannend', 'spanner', 'spannung', 'sparen', 'sparer',
+            'spargel', 'spärlich', 'sparren', 'sparsam', 'sparte', 'spaß', 'spaßen', 'spaßig', 'spät', 'spaten',
+            'später', 'spatz', 'spazieren', 'specht', 'speck', 'speed', 'speer', 'speiche', 'speicher', 'speichern',
+            'speise', 'speisen', 'spektakel', 'spektrum', 'spende', 'spenden', 'spender', 'sperber', 'sperling', 'sperre',
+            'sperren', 'sperrig', 'spesen', 'spezial', 'speziell', 'spezies', 'sphäre', 'sphärisch', 'sphinx', 'spicken',
+            'spiegel', 'spiegeln', 'spiel', 'spielen', 'spieler', 'spieß', 'spike', 'spin', 'spinat', 'spind',
+            'spindel', 'spinne', 'spinnen', 'spion', 'spionage', 'spirale', 'spirit', 'spiritus', 'spital', 'spitz',
+            'spitze', 'spitzen', 'spitzig', 'splint', 'split', 'splitter', 'spontan', 'spore', 'sporn', 'spornen',
+            'sport', 'sportler', 'sportlich', 'spott', 'spotten', 'spot', 'sprache', 'sprachlich', 'spray', 'sprechen',
+            'sprecher', 'spreizen', 'sprengen', 'sprenkeln', 'sprießen', 'springen', 'springer', 'sprint', 'sprinten', 'sprinter',
+            'sprit', 'spritze', 'spritzen', 'spritzer', 'spritzig', 'spröde', 'spross', 'sprosse', 'sprotte', 'spruch',
+            'sprudel', 'sprudeln', 'sprühen', 'sprung', 'spucken', 'spuk', 'spuken', 'spule', 'spüle', 'spulen',
+            'spülen', 'spund', 'spur', 'spürbar', 'spuren', 'spüren', 'spurlos', 'spurt', 'spurten', 'sputen',
+            'staat', 'staatlich', 'stab', 'stabil', 'stachel', 'stachelig', 'stadion', 'stadium', 'stadt', 'städtisch',
+            'staffel', 'staffeln', 'stahl', 'stählen', 'stählern', 'stall', 'stamm', 'stammeln', 'stammen', 'stämmig',
+            'stampfen', 'stand', 'standard', 'ständer', 'standfest', 'standhaft', 'ständig', 'standort', 'stange', 'stängel',
+            'stanzen', 'stapel', 'stapeln', 'stapfen', 'star', 'stark', 'stärke', 'stärken', 'stärkung', 'starr',
+            'starre', 'starren', 'start', 'starten', 'starter', 'statik', 'station', 'statisch', 'statist', 'statistik',
+            'stativ', 'statt', 'stätte', 'stattlich', 'statue', 'statur', 'status', 'statut', 'stau', 'staub',
+            'stauben', 'staubig', 'stauchen', 'staude', 'stauen', 'staunen', 'stausee', 'steak', 'stechen', 'stecken',
+            'stecker', 'steg', 'stehen', 'stehlen', 'steif', 'steife', 'steifen', 'steig', 'steigen', 'steiger',
+            'steigern', 'steigung', 'steil', 'stein', 'steinern', 'steinig', 'stelle', 'stellen', 'stellung', 'stelze',
+            'stemmen', 'stempel', 'stempeln', 'step', 'steppe', 'steppen', 'sterben', 'stereo', 'steril', 'stern',
+            'stet', 'stetig', 'stets', 'steuer', 'steuern', 'steuerung', 'stich', 'sticheln', 'stichwort', 'sticken',
+            'sticker', 'stickig', 'stiefel', 'stiege', 'stiel', 'stier', 'stift', 'stiften', 'stifter', 'stiftung',
+            'stigma', 'stil', 'stilist', 'still', 'stille', 'stillen', 'stillos', 'stilvoll', 'stimme', 'stimmen',
+            'stimmig', 'stimmung', 'stimulus', 'stinken', 'stippen', 'stirn', 'stöbern', 'stochern', 'stock', 'stocken',
+            'stockig', 'stockung', 'stoff', 'stofflich', 'stöhnen', 'stoiker', 'stoisch', 'stollen', 'stolpern', 'stolz',
+            'stopfen', 'stopp', 'stoppel', 'stoppen', 'stopper', 'stoppuhr', 'stöpsel', 'storch', 'stören', 'störer',
+            'storno', 'störrisch', 'störung', 'story', 'stoß', 'stößel', 'stoßen', 'stottern', 'strafbar', 'strafe',
+            'strafen', 'straff', 'straffen', 'sträflich', 'strahl', 'strahlen', 'strahlung', 'strähne', 'stramm', 'strampeln',
+            'strand', 'stranden', 'strang', 'strapaze', 'straße', 'stratege', 'strategie', 'sträuben', 'strauch', 'strauß',
+            'strebe', 'streben', 'streber', 'strebsam', 'strecke', 'strecken', 'streich', 'streichen', 'streife', 'streifen',
+            'streifig', 'streik', 'streiken', 'streit', 'streiten', 'streitig', 'streng', 'strenge', 'stress', 'stressen',
+            'stressig', 'streu', 'streuen', 'streunen', 'streusel', 'streuung', 'strich', 'strick', 'stricken', 'striegel',
+            'strikt', 'string', 'stringent', 'strip', 'strippe', 'strittig', 'stroh', 'strohig', 'strolch', 'strom',
+            'strömen', 'strömung', 'strophe', 'strotzen', 'strudel', 'strudeln', 'struktur', 'strumpf', 'struppig', 'stube',
+            'stück', 'stückeln', 'student', 'studie', 'studieren', 'studio', 'studium', 'stufe', 'stufen', 'stufig',
+            'stuhl', 'stulle', 'stulpe', 'stülpen', 'stumm', 'stummel', 'stümper', 'stumpf', 'stunde', 'stunden',
+            'stündlich', 'stupide', 'stupsen', 'stur', 'sturm', 'stürmen', 'stürmer', 'stürmisch', 'sturz', 'stürzen',
+            'stute', 'stütze', 'stutzen', 'stützen', 'stutzig', 'style', 'styling', 'stylisch', 'subjekt', 'sublim',
+            'substanz', 'substrat', 'subtil', 'suche', 'suchen', 'sucher', 'sucht', 'süchtig', 'süd', 'süden',
+            'südlich', 'südwest', 'suffix', 'sühne', 'suite', 'sulfat', 'summe', 'summen', 'summer', 'summieren',
+            'sumpf', 'sumpfig', 'sünde', 'sünder', 'sündig', 'super', 'superb', 'suppe', 'suppig', 'support',
+            'surfen', 'surfer', 'surreal', 'surren', 'sushi', 'suspekt', 'süß', 'süße', 'süßen', 'süßlich',
+            'sweater', 'swing', 'switch', 'symbiose', 'symbol', 'symbolik', 'symmetrie', 'sympathie', 'symphonie', 'symptom',
+            'synapse', 'synchron', 'syndikat', 'syndrom', 'synergie', 'synonym', 'syntax', 'synthese', 'system', 'szene',
+            'szenerie', 'szenisch', 'tabak', 'tabelle', 'tablett', 'tablette', 'tabu', 'tacho', 'tadel', 'tadellos',
+            'tadeln', 'tafel', 'täfeln', 'tag', 'tagebuch', 'tagen', 'täglich', 'tagsüber', 'tagung', 'taifun',
+            'taille', 'takt', 'takten', 'taktik', 'taktiker', 'taktil', 'taktisch', 'taktlos', 'taktvoll', 'tal',
+            'talent', 'talisman', 'talk', 'tand', 'tandem', 'tang', 'tangente', 'tango', 'tank', 'tanken',
+            'tanker', 'tanne', 'tante', 'tanz', 'tanzen', 'tänzer', 'tapete', 'tapfer', 'tappen', 'tappig',
+            'tarif', 'tarnen', 'tarnung', 'tarot', 'tasche', 'tasse', 'tastatur', 'taste', 'tasten', 'taster',
+            'tat', 'täter', 'tätig', 'tätigen', 'tatkraft', 'tätlich', 'tatort', 'tatsache', 'tatze', 'tau',
+            'taub', 'taube', 'tauchen', 'taucher', 'tauen', 'taufe', 'taufen', 'taugen', 'tauglich', 'taumel',
+            'taumeln', 'tausch', 'tauschen', 'täuschen', 'täuschung', 'tausend', 'taverne', 'taxe', 'taxi', 'taxieren',
+            'team', 'technik', 'techniker', 'technisch', 'techno', 'teddy', 'tee', 'teenager', 'teer', 'teich',
+            'teig', 'teigig', 'teil', 'teilbar', 'teilen', 'teiler', 'teilhabe', 'teilnahme', 'teils', 'teilung',
+            'teilweise', 'teint', 'telefon', 'telegraf', 'telegramm', 'teleskop', 'teller', 'tempel', 'tempo', 'temporär',
+            'tendenz', 'tendieren', 'tennis', 'tenor', 'teppich', 'termin', 'terminal', 'terminus', 'terrain', 'terrasse',
+            'terrier', 'terz', 'test', 'testen', 'tester', 'teuer', 'teuerung', 'teufel', 'teuflisch', 'text',
+            'texten', 'texter', 'textil', 'textlich', 'textur', 'theater', 'theke', 'thema', 'thematik', 'theorem',
+            'theorie', 'therapie', 'therme', 'thermisch', 'thermo', 'these', 'thron', 'thronen', 'thymian', 'tick',
+            'ticken', 'ticker', 'ticket', 'tief', 'tiefe', 'tiefgang', 'tiefsinn', 'tiegel', 'tier', 'tierisch',
+            'tiger', 'tilgen', 'tilgung', 'timbre', 'time', 'timer', 'timing', 'tinktur', 'tinte', 'tintig',
+            'tipp', 'tippen', 'tipptopp', 'tisch', 'tischler', 'titan', 'titel', 'titeln', 'toast', 'toasten',
+            'toaster', 'toben', 'tochter', 'tod', 'tödlich', 'tofu', 'toga', 'toilette', 'tolerant', 'toleranz',
+            'toll', 'tollen', 'tollkühn', 'tomate', 'tombola', 'ton', 'tonal', 'tonart', 'tonband', 'tönen',
+            'tonfall', 'tonfilm', 'tonig', 'tonkunst', 'tonlage', 'tonlos', 'tonne', 'tonspur', 'tonus', 'top',
+            'topas', 'topf', 'töpfer', 'töpfern', 'topfit', 'topik', 'topisch', 'topp', 'tor', 'torf',
+            'torheit', 'töricht', 'torkeln', 'torlinie', 'tornado', 'torpedo', 'torso', 'torte', 'tortilla', 'torwart',
+            'tosen', 'total', 'tote', 'töten', 'touch', 'tour', 'touren', 'tourismus', 'tourist', 'tournee',
+            'toxin', 'toxisch', 'trab', 'trabant', 'traben', 'tracht', 'trachten', 'track', 'tradition', 'tragbar',
+            'trage', 'träge', 'tragen', 'träger', 'trägheit', 'tragik', 'tragisch', 'tragödie', 'trail', 'trailer',
+            'train', 'trainer', 'training', 'trakt', 'traktat', 'traktor', 'tram', 'tramp', 'trampeln', 'trampen',
+            'trance', 'tranche', 'träne', 'tränen', 'trank', 'tränke', 'tränken', 'transfer', 'transit', 'transport',
+            'trapez', 'trappe', 'trappeln', 'trash', 'trasse', 'tratsch', 'tratschen', 'traube', 'trauen', 'trauer',
+            'trauern', 'traufe', 'träufeln', 'traulich', 'traum', 'trauma', 'träumen', 'träumer', 'traumhaft', 'traurig',
+            'traut', 'trauung', 'traverse', 'trecker', 'treff', 'treffen', 'treffend', 'treffer', 'trefflich', 'treiben',
+            'treiber', 'trekking', 'tremolo', 'trend', 'trendig', 'trennbar', 'trennen', 'trennung', 'treppe', 'tresen',
+            'tresor', 'treten', 'treter', 'treu', 'treue', 'treulich', 'treulos', 'triade', 'trial', 'triangel',
+            'triathlon', 'tribun', 'tribunal', 'tribüne', 'tribut', 'trichter', 'trick', 'tricksen', 'trieb', 'triefen',
+            'triftig', 'trigger', 'trikot', 'triller', 'trillern', 'trilogie', 'trimmen', 'trimmrad', 'trinkbar', 'trinken',
+            'trinker', 'trio', 'trip', 'tripel', 'triplex', 'trippeln', 'trist', 'tritt', 'triumph', 'trivial',
+            'trocken', 'trocknen', 'trockner', 'troddel', 'trödel', 'trödeln', 'trog', 'troika', 'troll', 'trollen',
+            'trolley', 'trommel', 'trommeln', 'trommler', 'trompete', 'tropen', 'tropf', 'tröpfeln', 'tropfen', 'trophäe',
+            'tropisch', 'tross', 'trost', 'trösten', 'tröster', 'tröstlich', 'trostlos', 'trott', 'trotten', 'trotz',
+            'trotzdem', 'trotzen', 'trotzig', 'trüb', 'trübe', 'trubel', 'trüben', 'trübsal', 'trübsinn', 'trübung',
+            'truck', 'trucker', 'trudeln', 'trüffel', 'trug', 'trügen', 'truhe', 'trümmer', 'trumpf', 'trumpfen',
+            'trunk', 'trunken', 'truppe', 'trupp', 'trust', 'trutz', 'trutzen', 'tschüss', 'tsunami', 'tuba',
+            'tube', 'tubus', 'tuch', 'tüchtig', 'tücke', 'tückisch', 'tuff', 'tüfteln', 'tüftler', 'tugend',
+            'tüll', 'tulpe', 'tummeln', 'tümpel', 'tumult', 'tun', 'tundra', 'tünchen', 'tuner', 'tunika',
+            'tunke', 'tunken', 'tunlich', 'tunnel', 'tupel', 'tupfen', 'tupfer', 'tür', 'turban', 'turbine',
+            'turbo', 'turbulent', 'türe', 'türkis', 'turm', 'türmen', 'turnen', 'turner', 'turnier', 'turnus',
+            'turteln', 'tusch', 'tusche', 'tuscheln', 'tuschen', 'tüte', 'tuten', 'tutor', 'tweed', 'twist',
+            'tycoon', 'typ', 'type', 'typisch', 'typus', 'tyrann', 'übel', 'üben', 'über', 'überall',
+            'überaus', 'überblick', 'überdies', 'überein', 'überfall', 'überfluss', 'übergabe', 'übergang', 'überhaupt', 'überholen',
+            'überlegen', 'übermacht', 'übermaß', 'übermut', 'übernahme', 'überprüfen', 'überqueren', 'überragen', 'überreden', 'überrest',
+            'übersicht', 'übertragen', 'übertrieben', 'überwachen', 'überweisen', 'überwinden', 'überzahl', 'überzeugen', 'überziehen', 'üblich',
+            'übrig', 'übrigens', 'übung', 'ufer', 'uferlos', 'uhr', 'uhrwerk', 'uhrzeit', 'uhu', 'ukulele',
+            'ulk', 'ulkig', 'ulme', 'ultimativ', 'ultimatum', 'ultra', 'umbau', 'umbauen', 'umbiegen', 'umbinden',
+            'umbruch', 'umdenken', 'umdrehen', 'umfahren', 'umfall', 'umfallen', 'umfang', 'umfassen', 'umfeld', 'umformen',
+            'umfrage', 'umgang', 'umgeben', 'umgebung', 'umgehen', 'umgehend', 'umgehung', 'umgekehrt', 'umhang', 'umher',
+            'umhüllen', 'umkehr', 'umkehren', 'umkippen', 'umklappen', 'umkreis', 'umladen', 'umlage', 'umland', 'umlauf',
+            'umlaut', 'umlegen', 'umleiten', 'umleitung', 'umlenken', 'umlernen', 'ummelden', 'umordnen', 'umpacken', 'umpolen',
+            'umrahmen', 'umranden', 'umrechnen', 'umreißen', 'umringen', 'umriss', 'umrühren', 'umrüsten', 'umsatz', 'umschalten',
+            'umschau', 'umschlag', 'umsetzen', 'umsicht', 'umsichtig', 'umsonst', 'umsorgen', 'umstand', 'umsteigen', 'umstellen',
+            'umsteuern', 'umstimmen', 'umstoßen', 'umsturz', 'umtausch', 'umweg', 'umwelt', 'umwenden', 'umwerfen', 'umwerten',
+            'umwickeln', 'umziehen', 'umzug', 'unabhängig', 'unachtsam', 'unähnlich', 'unangenehm', 'unauffällig', 'unbedingt', 'unbekannt',
+            'unbemerkt', 'unbequem', 'unberührt', 'unbesorgt', 'unbestimmt', 'unbewusst', 'und', 'undankbar', 'undenkbar', 'undeutlich',
+            'undicht', 'unecht', 'unehrlich', 'uneinig', 'unendlich', 'unfair', 'unfall', 'unfassbar', 'unfertig', 'unfrei',
+            'unfug', 'ungefähr', 'ungeheuer', 'ungeklärt', 'ungelöst', 'ungemein', 'ungenau', 'ungerade', 'ungerecht', 'ungern',
+            'ungestört', 'ungesund', 'ungewiss', 'ungewohnt', 'unglaublich', 'ungleich', 'unglück', 'ungültig', 'ungünstig', 'unheil',
+            'unheimlich', 'unhöflich', 'uni', 'uniform', 'unikat', 'union', 'universal', 'universum', 'unklar', 'unklug',
+            'unkosten', 'unkraut', 'unlängst', 'unlesbar', 'unlogisch', 'unlust', 'unmenge', 'unmöglich', 'unmut', 'unnötig',
+            'unnütz', 'unordnung', 'unpassend', 'unpolitisch', 'unpraktisch', 'unpräzise', 'unrecht', 'unreif', 'unrein', 'unrichtig',
+            'unruhe', 'unruhig', 'uns', 'unsauber', 'unscharf', 'unschuld', 'unser', 'unsicher', 'unsichtbar', 'unsinn',
+            'unsozial', 'untätig', 'untauglich', 'unten', 'unter', 'unterbau', 'unterdeck', 'untere', 'untergang', 'untergrund',
+            'unterhalb', 'unterhalt', 'unterhaus', 'unterhose', 'unterkante', 'unterkunft', 'unterlage', 'unterland', 'unterlassen', 'unterlegen',
+            'unterliegen', 'unterm', 'untermalen', 'unternehmen', 'unterordnen', 'unterpunkt', 'unterricht', 'unterrock', 'untersagen', 'untersatz',
+            'unterschätzen', 'unterscheiden', 'unterschied', 'unterschrift', 'untersee', 'unterseite', 'untersetzen', 'unterstand', 'unterstehen', 'unterstellen',
+            'unterstreichen', 'unterstützen', 'untersuchen', 'untertage', 'untertasse', 'untertauchen', 'unterteil', 'unterteilen', 'untertitel', 'unterton',
+            'unterwegs', 'unterweisen', 'unterwelt', 'unterwerfen', 'unterziehen', 'untiefe', 'untier', 'untreu', 'untypisch', 'unverändert',
+            'unverbindlich', 'unverdient', 'unverfälscht', 'unvergessen', 'unverhofft', 'unverletzt', 'unvermeidlich', 'unvermindert', 'unvermittelt', 'unvermögen',
+            'unvernunft', 'unverrichtet', 'unverschämt', 'unversehens', 'unversehrt', 'unverständlich', 'unverstellt', 'unverträglich', 'unverwechselbar', 'unverzagt',
+            'unverzeihlich', 'unverzichtbar', 'unverzüglich', 'unvollendet', 'unvollkommen', 'unvollständig', 'unvorbereitet', 'unvoreingenommen', 'unvorhergesehen', 'unvorsichtig',
+            'unvorstellbar', 'unwahr', 'unwahrscheinlich', 'unwandelbar', 'unwegsam', 'unweigerlich', 'unweit', 'unwert', 'unwesen', 'unwesentlich',
+            'unwetter', 'unwichtig', 'unwiderlegbar', 'unwiderruflich', 'unwiderstehlich', 'unwiederbringlich', 'unwillig', 'unwillkommen', 'unwillkürlich', 'unwirklich',
+            'unwirksam', 'unwirsch', 'unwirtlich', 'unwissend', 'unwissenschaftlich', 'unwohl', 'unwürdig', 'unzahl', 'unzählbar', 'unzählig',
+            'unzeit', 'unzeitgemäß', 'unzensiert', 'unzerbrechlich', 'unzerreißbar', 'unzerstörbar', 'unzertrennlich', 'unziemlich', 'unzufrieden', 'unzugänglich',
+            'unzulänglich', 'unzulässig', 'unzureichend', 'unzusammenhängend', 'unzuständig', 'unzutreffend', 'unzuverlässig', 'unzweideutig', 'unzweifelhaft', 'üppig',
+            'urahn', 'uralt', 'uran', 'urban', 'urbar', 'urbild', 'urenkel', 'urform', 'urgemütlich', 'urgestein',
+            'urgroß', 'urheber', 'urig', 'urkunde', 'urlaub', 'urlauber', 'urmensch', 'urne', 'urplötzlich', 'urquell',
+            'ursache', 'ursächlich', 'urschrift', 'ursprung', 'ursprünglich', 'urstoff', 'urteil', 'urteilen', 'urtext', 'urtier',
+            'urtyp', 'urvolk', 'urwald', 'urwelt', 'urzeit', 'urzeitlich', 'urzustand', 'usance', 'user', 'usurpator',
+            'utensil', 'utopie', 'utopisch', 'vage', 'vagabund', 'vakant', 'vakanz', 'vakuum', 'valide', 'validieren',
+            'valuta', 'vampir', 'vandale', 'vanille', 'variabel', 'variable', 'variante', 'varianz', 'variation', 'varietät',
+            'varieté', 'variieren', 'vasall', 'vase', 'vater', 'väterlich', 'vaterland', 'vatikan', 'vegan', 'veganer',
+            'vegetation', 'vegetieren', 'vehement', 'vehemenz', 'vehikel', 'veilchen', 'vektor', 'velours', 'vene', 'venös',
+            'ventil', 'ventilator', 'venus', 'verabreden', 'verabschieden', 'verachten', 'verallgemeinern', 'veralten', 'veranda', 'verändern',
+            'veränderung', 'verankern', 'veranlagen', 'veranlassen', 'veranschaulichen', 'veranschlagen', 'veranstalten', 'verantworten', 'verarbeiten', 'verargen',
+            'verarmen', 'verarzten', 'veräußern', 'verb', 'verbal', 'verband', 'verbannen', 'verbauen', 'verbergen', 'verbessern',
+            'verbeugen', 'verbiegen', 'verbieten', 'verbinden', 'verbindlich', 'verbindung', 'verbissen', 'verbitten', 'verbittern', 'verblassen',
+            'verbleib', 'verbleiben', 'verblenden', 'verblüffen', 'verblühen', 'verbluten', 'verborgen', 'verbot', 'verboten', 'verbrauch',
+            'verbrauchen', 'verbrechen', 'verbreiten', 'verbrennen', 'verbringen', 'verbrüdern', 'verbuchen', 'verbünden', 'verbürgen', 'verbüßen',
+            'verdacht', 'verdächtig', 'verdammen', 'verdampfen', 'verdanken', 'verdauen', 'verdauung', 'verdeck', 'verdecken', 'verdenken',
+            'verderben', 'verderblich', 'verdeutlichen', 'verdichten', 'verdienen', 'verdienst', 'verdoppeln', 'verdorben', 'verdorren', 'verdrängen',
+            'verdrehen', 'verdreifachen', 'verdrießen', 'verdrossen', 'verdruss', 'verduften', 'verdummen', 'verdunkeln', 'verdünnen', 'verdunsten',
+            'verdursten', 'verdutzt', 'veredeln', 'verehren', 'verehrer', 'verehrung', 'vereidigen', 'verein', 'vereinbar', 'vereinbaren',
+            'vereinen', 'vereinfachen', 'vereinigen', 'vereinzeln', 'vereinzelt', 'vereisen', 'vereiteln', 'verekeln', 'verenden', 'verengen',
+            'vererben', 'verewigen', 'verfahren', 'verfall', 'verfallen', 'verfälschen', 'verfangen', 'verfänglich', 'verfärben', 'verfassen',
+            'verfasser', 'verfassung', 'verfaulen', 'verfechten', 'verfehlen', 'verfeinern', 'verfestigen', 'verfilmen', 'verfilzen', 'verfinstern',
+            'verflachen', 'verflechten', 'verfliegen', 'verfließen', 'verfluchen', 'verflüchtigen', 'verflüssigen', 'verfolgen', 'verfolger', 'verfolgung',
+            'verformen', 'verfrachten', 'verfremden', 'verfressen', 'verfrüht', 'verfügbar', 'verfügen', 'verfügung', 'verführen', 'verführer',
+            'verführung', 'verfünffachen', 'vergaffen', 'vergällen', 'vergaloppieren', 'vergangen', 'vergänglich', 'vergasen', 'vergeben', 'vergebens',
+            'vergeblich', 'vergebung', 'vergegenwärtigen', 'vergehen', 'vergeistigen', 'vergelten', 'vergeltung', 'vergessen', 'vergesslich', 'vergeuden',
+            'vergewissern', 'vergießen', 'vergiften', 'vergilben', 'vergipsen', 'vergisst', 'vergittern', 'verglasen', 'vergleich', 'vergleichbar',
+            'vergleichen', 'vergleichend', 'verglimmen', 'verglühen', 'vergnügen', 'vergnüglich', 'vergnügt', 'vergolden', 'vergönnen', 'vergöttern',
+            'vergraben', 'vergrämen', 'vergreifen', 'vergreisen', 'vergrößern', 'vergucken', 'vergüten', 'vergütung', 'verhaften', 'verhaftung',
+            'verhageln', 'verhallen', 'verhalten', 'verhältnis', 'verhandeln', 'verhandlung', 'verhängen', 'verhängnis', 'verharmlosen', 'verharren',
+            'verhärten', 'verhaspeln', 'verhasst', 'verhätscheln', 'verhauen', 'verheben', 'verheddern', 'verheeren', 'verheerend', 'verhehlen',
+            'verheilen', 'verheimlichen', 'verheiraten', 'verheißen', 'verheißung', 'verhelfen', 'verherrlichen', 'verhetzen', 'verheulen', 'verhexen',
+            'verhindern', 'verhöhnen', 'verhör', 'verhören', 'verhüllen', 'verhungern', 'verhunzen', 'verhüten', 'verhütung', 'verifizieren',
+            'verinnerlichen', 'verirren', 'verjagen', 'verjähren', 'verjubeln', 'verjüngen', 'verkalken', 'verkalkulieren', 'verkennen', 'verkappen',
+            'verkapseln', 'verkatert', 'verkauf', 'verkaufen', 'verkäufer', 'verkäuflich', 'verkehr', 'verkehren', 'verkehrt', 'verkeilen',
+            'verketten', 'verkitten', 'verklagen', 'verklammern', 'verklären', 'verklatschen', 'verkleben', 'verkleiden', 'verkleinern', 'verklemmen',
+            'verklemmt', 'verklingen', 'verklopfen', 'verkloppen', 'verknacksen', 'verknallen', 'verknappen', 'verkneifen', 'verkniffen', 'verknöchern',
+            'verknoten', 'verknüpfen', 'verknusen', 'verkochen', 'verkohlen', 'verkommen', 'verkorken', 'verkorksen', 'verkörpern', 'verköstigen',
+            'verkrachen', 'verkrampfen', 'verkriechen', 'verkrümeln', 'verkrümmen', 'verkrüppeln', 'verkrusten', 'verkühlen', 'verkümmern', 'verkünden',
+            'verkündigen', 'verkuppeln', 'verkürzen', 'verlachen', 'verladen', 'verlag', 'verlagern', 'verlangen', 'verlängern', 'verlangsamen',
+            'verläppern', 'verlarven', 'verlass', 'verlassen', 'verlässlich', 'verlästern', 'verlaub', 'verlauf', 'verlaufen', 'verlauten',
+            'verleben', 'verlebt', 'verlegen', 'verleger', 'verleiden', 'verleihen', 'verleiher', 'verleiten', 'verlernen', 'verlesen',
+            'verletzen', 'verletzlich', 'verletzung', 'verleugnen', 'verleumden', 'verlieben', 'verliebt', 'verlieren', 'verlierer', 'verlies',
+            'verloben', 'verlobte', 'verlobung', 'verlocken', 'verlockend', 'verlodern', 'verlogen', 'verlohnen', 'verloren', 'verlöschen',
+            'verlosen', 'verlosung', 'verlöten', 'verlottern', 'verlumpen', 'verlust', 'verlustig', 'vermachen', 'vermächtnis', 'vermahlen',
+            'vermählen', 'vermahnen', 'vermarkten', 'vermasseln', 'vermauern', 'vermehren', 'vermehrung', 'vermeiden', 'vermeidlich', 'vermeinen',
+            'vermeintlich', 'vermelden', 'vermengen', 'vermenschlichen', 'vermerk', 'vermerken', 'vermessen', 'vermessung', 'vermieten', 'vermieter',
+            'vermietung', 'vermindern', 'verminen', 'vermischen', 'vermissen', 'vermisst', 'vermitteln', 'vermittler', 'vermittlung', 'vermodern',
+            'vermögen', 'vermögend', 'vermuten', 'vermutlich', 'vermutung', 'vernachlässigen', 'vernageln', 'vernähen', 'vernarben', 'vernarren',
+            'vernaschen', 'vernehmen', 'vernehmlich', 'vernehmung', 'verneigen', 'verneigung', 'verneinen', 'verneinung', 'vernichten', 'vernichtung',
+            'vernickeln', 'vernieten', 'vernunft', 'vernünftig', 'veröden', 'veröffentlichen', 'verordnen', 'verordnung', 'verpachten', 'verpacken',
+            'verpackung', 'verpassen', 'verpatzen', 'verpesten', 'verpetzen', 'verpfänden', 'verpfeifen', 'verpflanzen', 'verpflegen', 'verpflegung',
+            'verpflichten', 'verpfuschen', 'verplanen', 'verplappern', 'verplempern', 'verpönen', 'verprassen', 'verproviantieren', 'verprügeln', 'verpuffen',
+            'verpulvern', 'verpuppen', 'verpusten', 'verputz', 'verputzen', 'verqualmen', 'verquellen', 'verquer', 'verquicken', 'verrammeln',
+            'verramschen', 'verrannt', 'verrat', 'verraten', 'verräter', 'verräterisch', 'verrauchen', 'verräuchern', 'verrechnen', 'verrecken',
+            'verregnen', 'verreiben', 'verreisen', 'verreißen', 'verrenken', 'verrennen', 'verrichten', 'verrichtung', 'verriegeln', 'verringern',
+            'verrinnen', 'verrohen', 'verrosten', 'verrotten', 'verrucht', 'verrücken', 'verrückt', 'verruf', 'verrufen', 'verrühren',
+            'verrußen', 'verrutschen', 'vers', 'versagen', 'versager', 'versalzen', 'versammeln', 'versammlung', 'versand', 'versanden',
+            'versauen', 'versauern', 'versaufen', 'versäumen', 'versäumnis', 'verschaffen', 'verschalen', 'verschallen', 'verschämt', 'verschanzen',
+            'verschärfen', 'verscharren', 'verscheiden', 'verschenken', 'verscherzen', 'verscheuchen', 'verschicken', 'verschieben', 'verschieden', 'verschießen',
+            'verschiffen', 'verschimmeln', 'verschlafen', 'verschlag', 'verschlagen', 'verschlammen', 'verschlampen', 'verschlechtern', 'verschleiern', 'verschleifen',
+            'verschleimen', 'verschleiß', 'verschleißen', 'verschlemmen', 'verschleppen', 'verschleudern', 'verschließen', 'verschlimmern', 'verschlingen', 'verschlossen',
+            'verschlucken', 'verschludern', 'verschlungen', 'verschluss', 'verschlüsseln', 'verschmachten', 'verschmähen', 'verschmelzen', 'verschmerzen', 'verschmieren',
+            'verschmitzt', 'verschmoren', 'verschmutzen', 'verschnaufen', 'verschneiden', 'verschneien', 'verschnitt', 'verschnörkeln', 'verschnupfen', 'verschnüren',
+            'verschollen', 'verschonen', 'verschönern', 'verschossen', 'verschränken', 'verschrauben', 'verschrecken', 'verschreiben', 'verschreien', 'verschroben',
+            'verschrotten', 'verschrumpeln', 'verschub', 'verschüchtern', 'verschulden', 'verschuldung', 'verschütten', 'verschwägert', 'verschweigen', 'verschwenden',
+            'verschwender', 'verschwendung', 'verschwiegen', 'verschwimmen', 'verschwinden', 'verschwistern', 'verschwitzen', 'verschwommen', 'verschwören', 'verschwörer',
+            'verschwörung', 'versehen', 'versehentlich', 'versehren', 'verseifen', 'verselbstständigen', 'versenden', 'versender', 'versendung', 'versengen',
+            'versenken', 'versenkung', 'versessen', 'versetzen', 'versetzung', 'verseuchen', 'versichern', 'versicherung', 'versickern', 'versiegeln',
+            'versiegen', 'versiert', 'versilbern', 'versimpeln', 'versinken', 'versinnbildlichen', 'versinnlichen', 'version', 'versippt', 'versklaven',
+            'versnobt', 'verso', 'versoffen', 'versohlen', 'versöhnen', 'versöhnlich', 'versöhnung', 'versorgen', 'versorger', 'versorgung',
+            'verspannen', 'verspannung', 'versparen', 'verspäten', 'verspätung', 'verspeisen', 'versperren', 'verspielen', 'verspinnen', 'verspotten',
+            'versprechen', 'versprecher', 'versprengen', 'verspringen', 'verspritzen', 'versprühen', 'verspüren', 'verstaatlichen', 'verstädtern', 'verstand',
+            'verständig', 'verständigen', 'verständlich', 'verständnis', 'verstärken', 'verstärker', 'verstärkung', 'verstatten', 'verstauben', 'verstauchen',
+            'verstauen', 'versteck', 'verstecken', 'verstehen', 'versteifen', 'versteigen', 'versteigern', 'versteinern', 'verstellen', 'verstellung',
+            'versteppen', 'versterben', 'versteuern', 'versticken', 'verstimmen', 'verstimmung', 'verstocken', 'verstockt', 'verstohlen', 'verstopfen',
+            'verstopfung', 'verstorben', 'verstören', 'verstört', 'verstoß', 'verstoßen', 'verstreichen', 'verstreuen', 'verstricken', 'verströmen',
+            'verstümmeln', 'verstummen', 'versuch', 'versuchen', 'versucher', 'versuchung', 'versumpfen', 'versündigen', 'versunken', 'versüßen',
+            'vertagen', 'vertagung', 'vertändeln', 'vertanzen', 'vertauen', 'vertauschen', 'verteidigen', 'verteidiger', 'verteidigung', 'verteilen',
+            'verteiler', 'verteilung', 'verteuern', 'verteufeln', 'vertiefen', 'vertiefung', 'vertikal', 'vertilgen', 'vertippen', 'vertonen',
+            'vertonung', 'vertrackt', 'vertrag', 'vertragen', 'vertraglich', 'verträglich', 'vertrauen', 'vertraulich', 'vertraut', 'verträumen',
+            'verträumt', 'vertreiben', 'vertreibung', 'vertreten', 'vertreter', 'vertretung', 'vertrieb', 'vertriebene', 'vertrinken', 'vertrocknen',
+            'vertrödeln', 'vertrösten', 'vertun', 'vertuschen', 'verübeln', 'verüben', 'verulken', 'verunfallt', 'verunglimpfen', 'verunglücken',
+            'verunreinigen', 'verunsichern', 'verunstalten', 'veruntreuen', 'verunzieren', 'verursachen', 'verursacher', 'verurteilen', 'verurteilung', 'vervielfachen',
+            'vervielfältigen', 'vervierfachen', 'vervollkommnen', 'vervollständigen', 'verwachsen', 'verwackeln', 'verwahren', 'verwahrer', 'verwahrlosen', 'verwahrung',
+            'verwaisen', 'verwalten', 'verwalter', 'verwaltung', 'verwandeln', 'verwandlung', 'verwandt', 'verwandte', 'verwarnen', 'verwarnung',
+            'verwaschen', 'verwässern', 'verweben', 'verwechseln', 'verwechslung', 'verwegen', 'verwehen', 'verwehren', 'verweichlichen', 'verweigern',
+            'verweigerung', 'verweilen', 'verweinen', 'verweis', 'verweisen', 'verwelken', 'verwenden', 'verwendung', 'verwerfen', 'verwerflich',
+            'verwerfung', 'verwerten', 'verwertung', 'verwesen', 'verwesung', 'verwetten', 'verwettert', 'verwickeln', 'verwicklung', 'verwiegen',
+            'verwildern', 'verwinden', 'verwirken', 'verwirklichen', 'verwirren', 'verwirrt', 'verwirrung', 'verwirtschaften', 'verwischen', 'verwittern',
+            'verwitwet', 'verwöhnen', 'verworfen', 'verworren', 'verwunden', 'verwundern', 'verwunderung', 'verwundung', 'verwünschen', 'verwurzeln',
+            'verwüsten', 'verwüstung', 'verzagen', 'verzagt', 'verzählen', 'verzahnen', 'verzapfen', 'verzärteln', 'verzaubern', 'verzehren',
+            'verzeichnen', 'verzeichnis', 'verzeihen', 'verzeihlich', 'verzeihung', 'verzerren', 'verzerrung', 'verzetteln', 'verzicht', 'verzichten',
+            'verziehen', 'verzieren', 'verzierung', 'verzinken', 'verzinnen', 'verzinsen', 'verzinsung', 'verzocken', 'verzögern', 'verzögerung',
+            'verzollen', 'verzücken', 'verzückt', 'verzuckern', 'verzug', 'verzweifeln', 'verzweiflung', 'verzweigen', 'verzweigung', 'verzwicken',
+            'verzwickt', 'vesper', 'vespern', 'vestibül', 'veteran', 'veto', 'vetter', 'vexieren', 'via', 'viadukt',
+            'vibration', 'vibrieren', 'video', 'vieh', 'viehisch', 'viel', 'vielerlei', 'vielerorts', 'vielfach', 'vielfalt',
+            'vielfältig', 'vielmehr', 'vielsagend', 'vielseitig', 'vier', 'viereck', 'viereckig', 'vierfach', 'viermal', 'vierte',
+            'vierteilen', 'viertel', 'viertens', 'vierzehn', 'vierzig', 'vignette', 'vikar', 'villa', 'vinothek', 'viola',
+            'violett', 'violine', 'violinist', 'viper', 'viral', 'virtuell', 'virtuose', 'virulent', 'virus', 'visa',
+            'visier', 'visieren', 'vision', 'visionär', 'visite', 'visitenkarte', 'visuell', 'visum', 'vital', 'vitalität',
+            'vitamin', 'vitrine', 'vivat', 'vize', 'vlies', 'vogel', 'vögelchen', 'vogt', 'vokal', 'vokabel',
+            'vokabular', 'volant', 'volk', 'völker', 'völkisch', 'volkstümlich', 'voll', 'vollauf', 'vollbad', 'vollbart',
+            'vollbild', 'vollblut', 'vollbringen', 'vollenden', 'vollends', 'vollendung', 'voller', 'vollführen', 'vollgas', 'volljährig',
+            'vollkommen', 'vollkorn', 'vollmacht', 'vollmond', 'vollpension', 'vollständig', 'vollstrecken', 'volltreffer', 'vollwertig', 'vollziehen',
+            'vollzug', 'volt', 'volumen', 'voluminös', 'vom', 'von', 'vonnöten', 'vor', 'vorab', 'vorabend',
+            'vorahnung', 'voran', 'vorangehen', 'vorankommen', 'voranschlag', 'vorantreiben', 'vorarbeit', 'vorauf', 'voraus', 'vorausgehen',
+            'vorausgesetzt', 'voraussage', 'vorausschau', 'voraussehen', 'voraussetzen', 'voraussicht', 'vorbau', 'vorbauen', 'vorbedacht', 'vorbehalt',
+            'vorbehalten', 'vorbei', 'vorbeifahren', 'vorbeigehen', 'vorbeikommen', 'vorbeireden', 'vorbeisehen', 'vorbeiziehen', 'vorbemerkung', 'vorbereiten',
+            'vorbereitung', 'vorbericht', 'vorbesitzer', 'vorbestellen', 'vorbestraft', 'vorbeten', 'vorbeugen', 'vorbeugung', 'vorbild', 'vorbildlich',
+            'vorbohren', 'vorbote', 'vorbringen', 'vordem', 'vorder', 'vordergrund', 'vorderhand', 'vordermann', 'vorderseite', 'vorderste',
+            'vordrängen', 'vordringen', 'vordringlich', 'vordruck', 'voreilig', 'voreingenommen', 'voreinstellen', 'vorentscheid', 'vorentwurf', 'vorerst',
+            'vorfahren', 'vorfahrt', 'vorfall', 'vorfallen', 'vorfeld', 'vorfinden', 'vorfreude', 'vorführen', 'vorführung', 'vorgabe',
+            'vorgang', 'vorgänger', 'vorgarten', 'vorgeben', 'vorgebirge', 'vorgeblich', 'vorgefertigt', 'vorgefühl', 'vorgehen', 'vorgelagert',
+            'vorgemerkt', 'vorgerückt', 'vorgeschichte', 'vorgeschmack', 'vorgeschrieben', 'vorgesetzte', 'vorgestern', 'vorgreifen', 'vorhaben', 'vorhalle',
+            'vorhalt', 'vorhalten', 'vorhand', 'vorhanden', 'vorhang', 'vorhaus', 'vorhaut', 'vorher', 'vorherig', 'vorhersage',
+            'vorherrschen', 'vorhin', 'vorhof', 'vorhut', 'vorig', 'vorjahr', 'vorjährig', 'vorkammer', 'vorkämpfer', 'vorkasse',
+            'vorkauen', 'vorkauf', 'vorkehrung', 'vorkenntnis', 'vorkommen', 'vorkommnis', 'vorkosten', 'vorladen', 'vorladung', 'vorlage',
+            'vorlagerung', 'vorland', 'vorlassen', 'vorlauf', 'vorlaufen', 'vorläufer', 'vorläufig', 'vorlaut', 'vorleben', 'vorlegen',
+            'vorlesen', 'vorlesung', 'vorletzt', 'vorliebe', 'vorliegen', 'vorlieb', 'vorlügen', 'vorm', 'vormachen', 'vormalig',
+            'vormals', 'vormarsch', 'vormerken', 'vormittag', 'vormund', 'vorn', 'vorname', 'vorne', 'vornehm', 'vornehmen',
+            'vornehmlich', 'vorneweg', 'vornherein', 'vorort', 'vorplatz', 'vorposten', 'vorprogrammieren', 'vorprüfung', 'vorragen', 'vorrang',
+            'vorrangig', 'vorrat', 'vorrätig', 'vorraum', 'vorrechnen', 'vorrecht', 'vorrede', 'vorredner', 'vorreiter', 'vorrichten',
+            'vorrichtung', 'vorrücken', 'vorrunde', 'vors', 'vorsagen', 'vorsänger', 'vorsatz', 'vorsätzlich', 'vorschau', 'vorschein',
+            'vorschieben', 'vorschießen', 'vorschlag', 'vorschlagen', 'vorschmecken', 'vorschnell', 'vorschreiben', 'vorschrift', 'vorschub', 'vorschule',
+            'vorschuss', 'vorschützen', 'vorsehen', 'vorsehung', 'vorsetzen', 'vorsicht', 'vorsichtig', 'vorsilbe', 'vorsingen', 'vorsitz',
+            'vorsitzen', 'vorsitzende', 'vorsommer', 'vorsorge', 'vorsorgen', 'vorsorglich', 'vorspann', 'vorspeise', 'vorspiegeln', 'vorspiel',
+            'vorspielen', 'vorsprechen', 'vorspringen', 'vorsprung', 'vorstadt', 'vorstand', 'vorstehen', 'vorsteher', 'vorstellbar', 'vorstellen',
+            'vorstellung', 'vorstoß', 'vorstoßen', 'vorstrafe', 'vorstrecken', 'vorstufe', 'vortag', 'vortanzen', 'vortäuschen', 'vorteil',
+            'vorteilhaft', 'vortrag', 'vortragen', 'vortrefflich', 'vortreiben', 'vortreten', 'vortritt', 'vorturnen', 'vorüber', 'vorübergehen',
+            'vorübung', 'vorurteil', 'vorverlegen', 'vorverkauf', 'vorvorgestern', 'vorwahl', 'vorwalten', 'vorwand', 'vorwarnen', 'vorwärts',
+            'vorweg', 'vorwegnehmen', 'vorweisen', 'vorwelt', 'vorwenden', 'vorwerfen', 'vorwerk', 'vorwiegen', 'vorwiegend', 'vorwissen',
+            'vorwitz', 'vorwitzig', 'vorwoche', 'vorwort', 'vorwurf', 'vorzeichen', 'vorzeichnen', 'vorzeigen', 'vorzeit', 'vorzeitig',
+            'vorziehen', 'vorzimmer', 'vorzug', 'vorzüglich', 'vorzugsweise', 'votieren', 'votum', 'vulgär', 'vulkan', 'vulkanisch',
+            'waage', 'waagerecht', 'wabe', 'wabern', 'wach', 'wache', 'wachen', 'wacholder', 'wachs', 'wachsam',
+            'wachsen', 'wächsern', 'wachstum', 'wacht', 'wachtel', 'wächter', 'wackelig', 'wackeln', 'wacker', 'wade',
+            'waffe', 'waffel', 'waffen', 'wag', 'wagen', 'wägen', 'waggon', 'waghalsig', 'wagnis', 'wahl',
+            'wählen', 'wähler', 'wählerisch', 'wahllos', 'wahn', 'wähnen', 'wahnsinn', 'wahnwitz', 'wahr', 'wahren',
+            'währen', 'während', 'wahrhaft', 'wahrhaftig', 'wahrheit', 'wahrlich', 'wahrnehmen', 'wahrsagen', 'wahrscheinlich', 'wahrung',
+            'währung', 'wahrzeichen', 'waise', 'wal', 'wald', 'waldig', 'waldung', 'walken', 'wall', 'wallen',
+            'wallfahrt', 'wallung', 'walnuss', 'walross', 'walten', 'walze', 'walzen', 'wälzen', 'walzer', 'wampe',
+            'wams', 'wand', 'wandel', 'wandelbar', 'wandeln', 'wanderer', 'wandern', 'wanderung', 'wandlung', 'wandung',
+            'wange', 'wankelmut', 'wanken', 'wann', 'wanne', 'wanst', 'wanze', 'wappen', 'wappnen', 'ware',
+            'warm', 'wärme', 'wärmen', 'wärmer', 'warnen', 'warner', 'warnung', 'wart', 'warte', 'warten',
+            'wärter', 'wartung', 'warum', 'warze', 'was', 'waschbar', 'wäsche', 'waschen', 'wäscher', 'wäscherei',
+            'wasser', 'wässerig', 'wässern', 'waten', 'watt', 'watte', 'wattieren', 'weben', 'weber', 'weberei',
+            'wechsel', 'wechseln', 'wecken', 'wecker', 'wedel', 'wedeln', 'weder', 'weg', 'wegen', 'wegfall',
+            'wegfallen', 'wegführen', 'weggang', 'weggehen', 'weghören', 'wegjagen', 'wegkommen', 'weglassen', 'weglaufen', 'weglegen',
+            'wegnehmen', 'wegräumen', 'wegrennen', 'wegschaffen', 'wegsehen', 'wegsetzen', 'wegstellen', 'wegtragen', 'wegtreten', 'wegweiser',
+            'wegwerfen', 'wegziehen', 'weh', 'wehe', 'wehen', 'wehklagen', 'wehmut', 'wehmütig', 'wehr', 'wehren',
+            'wehrhaft', 'wehrlos', 'weib', 'weibchen', 'weiblich', 'weich', 'weiche', 'weichen', 'weichheit', 'weichlich',
+            'weide', 'weiden', 'weidlich', 'weigern', 'weigerung', 'weihe', 'weihen', 'weiher', 'weihnacht', 'weihrauch',
+            'weil', 'weilchen', 'weile', 'weilen', 'wein', 'weinen', 'weinerlich', 'weise', 'weisen', 'weisheit',
+            'weislich', 'weiß', 'weißen', 'weißlich', 'weisung', 'weit', 'weitaus', 'weite', 'weiten', 'weiter',
+            'weiterhin', 'weithin', 'weitläufig', 'weitsicht', 'weizen', 'welch', 'welcher', 'welk', 'welken', 'welle',
+            'wellen', 'wellig', 'wels', 'welt', 'weltall', 'weltbild', 'weltlich', 'weltraum', 'weltweit', 'wem',
+            'wen', 'wende', 'wenden', 'wendig', 'wendung', 'wenig', 'weniger', 'wenigstens', 'wenn', 'wenngleich',
+            'wer', 'werben', 'werber', 'werbung', 'werden', 'werfen', 'werft', 'werk', 'werkbank', 'werken',
+            'werkstatt', 'werktag', 'werkzeug', 'wermut', 'wert', 'werten', 'wertig', 'wertlos', 'wertung', 'wertvoll',
+            'wesen', 'wesentlich', 'weshalb', 'wespe', 'wessen', 'west', 'weste', 'westen', 'westlich', 'westwärts',
+            'weswegen', 'wett', 'wette', 'wetteifer', 'wetten', 'wetter', 'wettern', 'wettkampf', 'wettlauf', 'wettstreit',
+            'wetzen', 'whisky', 'wicht', 'wichtel', 'wichtig', 'wichtigkeit', 'wickel', 'wickeln', 'wickler', 'widder',
+            'wider', 'widerfahren', 'widerhaken', 'widerhall', 'widerlegen', 'widerlich', 'widernatürlich', 'widerpart', 'widerrede', 'widerruf',
+            'widerrufen', 'widersacher', 'widerschein', 'widersetzen', 'widersinn', 'widerspenstig', 'widerspiegeln', 'widersprechen', 'widerspruch', 'widerstand',
+            'widerstehen', 'widerstreben', 'widerstreit', 'widerwärtig', 'widerwille', 'widmen', 'widmung', 'widrig', 'widrigkeit', 'wie',
+            'wieder', 'wiederaufbau', 'wiederbeleben', 'wiederbringen', 'wiedererkennen', 'wiederfinden', 'wiedergabe', 'wiedergeben', 'wiedergeburt', 'wiedergutmachen',
+            'wiederhall', 'wiederherstellen', 'wiederholen', 'wiederholung', 'wiederhören', 'wiederkäuen', 'wiederkehr', 'wiederkehren', 'wiederkommen', 'wiedersehen',
+            'wiedertreffen', 'wiederum', 'wiedervereinigen', 'wiederwahl', 'wiege', 'wiegen', 'wiehern', 'wiese', 'wiesel', 'wieso',
+            'wieviel', 'wiewohl', 'wild', 'wildern', 'wildheit', 'wildnis', 'wille', 'willen', 'willenlos', 'willens', 'willfährig',
+            'willig', 'willigen', 'willkommen', 'willkür', 'willkürlich', 'wimmeln', 'wimmern', 'wimpel', 'wimper', 'wind',
+            'winde', 'windel', 'winden', 'windig', 'windung', 'wink', 'winkel', 'winkelig', 'winken', 'winker',
+            'winseln', 'winter', 'winterlich', 'winzer', 'winzig', 'wipfel', 'wippe', 'wippen', 'wir', 'wirbel',
+            'wirbeln', 'wirken', 'wirklich', 'wirksam', 'wirkung', 'wirr', 'wirren', 'wirrsal', 'wirrwarr', 'wirsing',
+            'wirt', 'wirtin', 'wirtlich', 'wirtschaft', 'wisch', 'wischen', 'wischer', 'wisent', 'wispern', 'wissen',
+            'wissend', 'wissenschaft', 'wissentlich', 'wittern', 'witterung', 'witwe', 'witwer', 'witz', 'witzeln', 'witzig',
+            'wo', 'wobei', 'woche', 'wöchentlich', 'wodka', 'wodurch', 'wofern', 'wofür', 'woge', 'wgegen',
+            'wogen', 'woher', 'wohin', 'wohl', 'wohlan', 'wohlauf', 'wohlbefinden', 'wohlbehagen', 'wohlbehalten', 'wohlbekannt',
+            'wohlergehen', 'wohlfahrt', 'wohlfeil', 'wohlgefallen', 'wohlgefühl', 'wohlgelaunt', 'wohlgemeint', 'wohlgemerkt', 'wohlgemut', 'wohlgeordnet',
+            'wohlgeraten', 'wohlgeruch', 'wohlgeschmack', 'wohlgesinnt', 'wohlgestaltet', 'wohlhabend', 'wohlig', 'wohlklang', 'wohlklingend', 'wohlleben',
+            'wohllöblich', 'wohlmeinend', 'wohlriechend', 'wohlschmeckend', 'wohlsein', 'wohlstand', 'wohltat', 'wohltäter', 'wohltätig', 'wohltun',
+            'wohlüberlegt', 'wohlverdient', 'wohlverstanden', 'wohlweislich', 'wohlwollen', 'wohnen', 'wohnhaft', 'wohnhaus', 'wohnlich', 'wohnort',
+            'wohnraum', 'wohnsitz', 'wohnung', 'wölben', 'wölbung', 'wolf', 'wolke', 'wölkchen', 'wolkenlos', 'wolkig',
+            'wolle', 'wollen', 'wollig', 'wollust', 'womit', 'womöglich', 'wonach', 'wonne', 'wonnig', 'woran',
+            'worauf', 'woraus', 'worin', 'wort', 'wortarm', 'wörtchen', 'wörterbuch', 'wortführer', 'wortkarg', 'wortlaut',
+            'wörtlich', 'wortlos', 'wortreich', 'wortschatz', 'wortspiel', 'wortwahl', 'wortwechsel', 'worüber', 'worum', 'worunter',
+            'wovon', 'wovor', 'wozu', 'wrack', 'wringen', 'wucher', 'wuchern', 'wucht', 'wuchtig', 'wühlen',
+            'wühler', 'wulst', 'wulstig', 'wund', 'wunde', 'wunder', 'wunderbar', 'wunderlich', 'wundern', 'wundersam',
+            'wundervoll', 'wunsch', 'wünschen', 'wunschlos', 'würde', 'würdelos', 'würdevoll', 'würdig', 'würdigen', 'würdigung',
+            'wurf', 'würfel', 'würfeln', 'würgen', 'würger', 'wurm', 'wurmen', 'wurmig', 'wurst', 'würstchen',
+            'wursteln', 'wurz', 'würze', 'wurzel', 'wurzeln', 'würzen', 'würzig', 'wuschelig', 'wuscheln', 'wuseln',
+            'wust', 'wüst', 'wüste', 'wüsten', 'wüstenei', 'wut', 'wüten', 'wütend', 'wüterich', 'wütig',
+            'xenon', 'xylofon', 'yacht', 'yak', 'yankee', 'yard', 'yeti', 'yoga', 'yogi', 'ypsilon',
+            'yucca', 'zacke', 'zacken', 'zackig', 'zag', 'zagen', 'zaghaft', 'zäh', 'zähe', 'zähigkeit',
+            'zahl', 'zahlbar', 'zahlen', 'zählen', 'zahler', 'zähler', 'zahllos', 'zahlreich', 'zahlung', 'zählung',
+            'zahm', 'zähmen', 'zähmung', 'zahn', 'zahnarzt', 'zahnen', 'zahnlos', 'zahnrad', 'zähre', 'zander',
+            'zange', 'zank', 'zanken', 'zänker', 'zänkisch', 'zapfen', 'zappelig', 'zappeln', 'zappen', 'zar',
+            'zarge', 'zarin', 'zart', 'zärtlich', 'zaser', 'zauber', 'zauberer', 'zauberhaft', 'zaubern', 'zaudern',
+            'zaum', 'zäumen', 'zaun', 'zausen', 'zebra', 'zeche', 'zechen', 'zecke', 'zeder', 'zeh',
+            'zehe', 'zehn', 'zehner', 'zehnt', 'zehnte', 'zehntel', 'zehren', 'zeichen', 'zeichnen', 'zeichner',
+            'zeichnung', 'zeigefinger', 'zeigen', 'zeiger', 'zeile', 'zeisig', 'zeit', 'zeitalter', 'zeitgeist', 'zeitgemäß',
+            'zeitgenosse', 'zeitig', 'zeitigen', 'zeitlang', 'zeitlebens', 'zeitlich', 'zeitlos', 'zeitlupe', 'zeitnah', 'zeitpunkt',
+            'zeitraum', 'zeitschrift', 'zeitung', 'zeitweise', 'zelle', 'zellophan', 'zellulose', 'zelot', 'zelt', 'zelten',
+            'zement', 'zementieren', 'zenit', 'zensieren', 'zensor', 'zensur', 'zentaur', 'zentimeter', 'zentner', 'zentral',
+            'zentrale', 'zentrieren', 'zentrum', 'zephir', 'zepter', 'zerbeißen', 'zerbersten', 'zerbrechen', 'zerbrechlich', 'zerbröckeln',
+            'zerbröseln', 'zerdrücken', 'zeremonie', 'zerfahren', 'zerfall', 'zerfallen', 'zerfasern', 'zerfetzen', 'zerfleischen', 'zerfließen',
+            'zerfressen', 'zerfurchen', 'zergehen', 'zergliedern', 'zerhacken', 'zerhauen', 'zerkauen', 'zerkleinern', 'zerklüftet', 'zerknirscht',
+            'zerknittern', 'zerknüllen', 'zerkochen', 'zerkratzen', 'zerkrümeln', 'zerlassen', 'zerlaufen', 'zerlegen', 'zerlesen', 'zerlumpt',
+            'zermahlen', 'zermalmen', 'zermartern', 'zermürben', 'zernagen', 'zerpflücken', 'zerplatzen', 'zerquetschen', 'zerraufen', 'zerreiben',
+            'zerreißen', 'zerren', 'zerrinnen', 'zerrissen', 'zerrütten', 'zersägen', 'zerschellen', 'zerschießen', 'zerschlagen', 'zerschmelzen',
+            'zerschmettern', 'zerschneiden', 'zersetzen', 'zerspalten', 'zerspanen', 'zersplittern', 'zersprengen', 'zerspringen', 'zerstampfen', 'zerstäuben',
+            'zerstechen', 'zerstören', 'zerstörer', 'zerstörung', 'zerstoßen', 'zerstreuen', 'zerstreut', 'zerstreuung', 'zerstückeln', 'zerteilen',
+            'zertifikat', 'zertifizieren', 'zertrampeln', 'zertrennen', 'zertreten', 'zertrümmern', 'zerwühlen', 'zerwürfnis', 'zerzausen', 'zeter',
+            'zetern', 'zettel', 'zeug', 'zeuge', 'zeugen', 'zeugin', 'zeugnis', 'zeugung', 'zibet', 'zicke',
+            'zickig', 'zicklein', 'zickzack', 'ziege', 'ziegel', 'ziegelei', 'ziehen', 'zieher', 'ziehung', 'ziel',
+            'zielen', 'ziellos', 'zielstrebig', 'ziemen', 'ziemlich', 'ziepen', 'zier', 'zierat', 'zierde', 'zieren',
+            'zierlich', 'ziffer', 'zifferblatt', 'zig', 'zigarre', 'zigarette', 'zigeuner', 'zille', 'zimbel', 'zimmer',
+            'zimmerer', 'zimmermann', 'zimmern', 'zimperlich', 'zimt', 'zink', 'zinke', 'zinken', 'zinn', 'zinne',
+            'zinnober', 'zins', 'zinsen', 'zion', 'zipfel', 'zipfelig', 'zippen', 'zipperlein', 'zirka', 'zirkel',
+            'zirkeln', 'zirkulation', 'zirkulieren', 'zirkus', 'zirpe', 'zirpen', 'zischeln', 'zischen', 'ziselieren', 'zisterne',
+            'zitadelle', 'zitat', 'zither', 'zitieren', 'zitrone', 'zitrus', 'zitterig', 'zittern', 'zitze', 'zivil',
+            'zivilisation', 'zivilisiert', 'zivilist', 'zobel', 'zocken', 'zocker', 'zodiak', 'zofe', 'zögern', 'zögerlich',
+            'zögling', 'zölibat', 'zoll', 'zollen', 'zöllner', 'zombie', 'zone', 'zoo', 'zoologe', 'zoologie',
+            'zoom', 'zoomen', 'zopf', 'zorn', 'zornig', 'zote', 'zotig', 'zotte', 'zettel', 'zottelig',
+            'zottig', 'zu', 'zuarbeiten', 'zubauen', 'zubehör', 'zubeißen', 'zubekommen', 'zubereiten', 'zubereitung', 'zubilligen',
+            'zubinden', 'zubleiben', 'zublinzeln', 'zubringen', 'zubringer', 'zubrot', 'zubuttern', 'zucht', 'züchten', 'züchter',
+            'züchtig', 'züchtigen', 'züchtung', 'zucken', 'zücken', 'zucker', 'zuckern', 'zuckrig', 'zuckung', 'zudecken',
+            'zudem', 'zudenken', 'zudrehen', 'zudringlich', 'zudrücken', 'zueignen', 'zueilen', 'zueinander', 'zuerkennen', 'zuerst',
+            'zufächeln', 'zufahren', 'zufahrt', 'zufall', 'zufallen', 'zufällig', 'zufassen', 'zufertigen', 'zufliegen', 'zufließen',
+            'zuflucht', 'zufluss', 'zuflüstern', 'zufolge', 'zufrieden', 'zufrieren', 'zufügen', 'zufuhr', 'zuführen', 'zuführung',
+            'zufüllen', 'zug', 'zugabe', 'zugang', 'zugänglich', 'zugeben', 'zugegen', 'zugehen', 'zugehören', 'zugehörig',
+            'zugeknöpft', 'zügel', 'zügellos', 'zügeln', 'zugeneigt', 'zugesellen', 'zugestehen', 'zugeständnis', 'zugetan', 'zugewandt',
+            'zugewinn', 'zugießen', 'zügig', 'zugig', 'zugleich', 'zugluft', 'zugpferd', 'zugreifen', 'zugriff', 'zugrunde',
+            'zugucken', 'zugunsten', 'zugute', 'zugvogel', 'zugwind', 'zuhaben', 'zuhalten', 'zuhälter', 'zuhängen', 'zuhauen',
+            'zuhause', 'zuheilen', 'zuhilfe', 'zuhören', 'zuhörer', 'zujubeln', 'zukehren', 'zuklappen', 'zukleben', 'zuklinken',
+            'zuknallen', 'zukneifen', 'zuknöpfen', 'zuknoten', 'zukommen', 'zukorken', 'zukunft', 'zukünftig', 'zulächeln', 'zuladen',
+            'zulage', 'zulande', 'zulangen', 'zulänglich', 'zulassen', 'zulässig', 'zulassung', 'zulauf', 'zulaufen', 'zulegen',
+            'zuleide', 'zuleiten', 'zuleitung', 'zuletzt', 'zuliebe', 'zulieferer', 'zuliefern', 'zulöten', 'zum', 'zumachen',
+            'zumal', 'zumauern', 'zumeist', 'zumessen', 'zumindest', 'zumischen', 'zumuten', 'zumutbar', 'zumutung', 'zunächst',
+            'zunageln', 'zunähen', 'zuname', 'zündeln', 'zünden', 'zunder', 'zünder', 'zündholz', 'zündung', 'zunehmen',
+            'zunehmend', 'zuneigen', 'zuneigung', 'zunft', 'zünftig', 'zunge', 'züngeln', 'zunichte', 'zunicken', 'zunutze',
+            'zuoberst', 'zuordnen', 'zuordnung', 'zupacken', 'zupassen', 'zupfen', 'zupflastern', 'zupfropfen', 'zuprosten', 'zur',
+            'zuraten', 'zuraunen', 'zurechnen', 'zurechnungsfähig', 'zurecht', 'zurechtfinden', 'zurechtkommen', 'zurechtlegen', 'zurechtmachen', 'zurechtweisen',
+            'zureden', 'zureichen', 'zureichend', 'zureiten', 'zurichten', 'zuriegeln', 'zürnen', 'zurren', 'zurück', 'zurückbehalten',
+            'zurückbekommen', 'zurückbleiben', 'zurückblicken', 'zurückbringen', 'zurückdenken', 'zurückdrängen', 'zurückerobern', 'zurückfahren', 'zurückfallen', 'zurückfinden',
+            'zurückfliegen', 'zurückfordern', 'zurückführen', 'zurückgeben', 'zurückgehen', 'zurückgreifen', 'zurückhalten', 'zurückhaltung', 'zurückkehren', 'zurückkommen',
+            'zurücklassen', 'zurücklaufen', 'zurücklegen', 'zurücklehnen', 'zurückmelden', 'zurücknehmen', 'zurückprallen', 'zurückreisen', 'zurückrufen', 'zurückschauen',
+            'zurückschicken', 'zurückschlagen', 'zurückschrecken', 'zurücksehen', 'zurücksenden', 'zurücksetzen', 'zurückspringen', 'zurückstehen', 'zurückstellen', 'zurückstoßen',
+            'zurückstrahlen', 'zurücktreiben', 'zurücktreten', 'zurückverfolgen', 'zurückverlangen', 'zurückweichen', 'zurückweisen', 'zurückwerfen', 'zurückwirken', 'zurückwünschen',
+            'zurückzahlen', 'zurückziehen', 'zuruf', 'zurufen', 'zurüsten', 'zurzeit', 'zusage', 'zusagen', 'zusammen', 'zusammenarbeit',
+            'zusammenbau', 'zusammenbauen', 'zusammenbeißen', 'zusammenbinden', 'zusammenbleiben', 'zusammenbrechen', 'zusammenbringen', 'zusammenbruch', 'zusammendrängen', 'zusammendrücken',
+            'zusammenfahren', 'zusammenfallen', 'zusammenfalten', 'zusammenfassen', 'zusammenfassung', 'zusammenfinden', 'zusammenflicken', 'zusammenfließen', 'zusammenfluss', 'zusammenfügen',
+            'zusammenführen', 'zusammengeben', 'zusammengehen', 'zusammengehören', 'zusammengesetzt', 'zusammengewürfelt', 'zusammenhalt', 'zusammenhalten', 'zusammenhang', 'zusammenhängen',
+            'zusammenhauen', 'zusammenkehren', 'zusammenklappen', 'zusammenkleben', 'zusammenknüllen', 'zusammenkommen', 'zusammenkratzen', 'zusammenkunft', 'zusammenlaufen', 'zusammenleben',
+            'zusammenlegen', 'zusammennehmen', 'zusammenpacken', 'zusammenpassen', 'zusammenprall', 'zusammenprallen', 'zusammenpressen', 'zusammenraffen', 'zusammenrechnen', 'zusammenreimen',
+            'zusammenreißen', 'zusammenrollen', 'zusammenrücken', 'zusammenrufen', 'zusammensacken', 'zusammenscharen', 'zusammenschau', 'zusammenschieben', 'zusammenschießen', 'zusammenschlagen',
+            'zusammenschließen', 'zusammenschluss', 'zusammenschmelzen', 'zusammenschmieden', 'zusammenschneiden', 'zusammenschnüren', 'zusammenschreiben', 'zusammenschrumpfen', 'zusammenschütten', 'zusammenschweißen',
+            'zusammensetzen', 'zusammensetzung', 'zusammensinken', 'zusammensitzen', 'zusammenspiel', 'zusammenspielen', 'zusammenstecken', 'zusammenstehen', 'zusammenstellen', 'zusammenstellung',
+            'zusammenstimmen', 'zusammenstoß', 'zusammenstoßen', 'zusammenstreichen', 'zusammenströmen', 'zusammenstürzen', 'zusammensuchen', 'zusammentragen', 'zusammentreffen', 'zusammentreiben',
+            'zusammentreten', 'zusammentrommeln', 'zusammentun', 'zusammenwachsen', 'zusammenwerfen', 'zusammenwirken', 'zusammenwohnen', 'zusammenwürfeln', 'zusammenzählen', 'zusammenziehen',
+            'zusammenzucken', 'zusatz', 'zusätzlich', 'zuschanzen', 'zuschauen', 'zuschauer', 'zuschaufeln', 'zuschieben', 'zuschießen', 'zuschlag',
+            'zuschlagen', 'zuschließen', 'zuschmeißen', 'zuschmieren', 'zuschnallen', 'zuschnappen', 'zuschneiden', 'zuschneien', 'zuschnitt', 'zuschnüren',
+            'zuschrauben', 'zuschreiben', 'zuschreien', 'zuschreiten', 'zuschrift', 'zuschulden', 'zuschuss', 'zuschütten', 'zusehen', 'zusehends',
+            'zusenden', 'zusendung', 'zusetzen', 'zusichern', 'zusicherung', 'zusiegeln', 'zuspeise', 'zusperren', 'zuspielen', 'zuspitzen',
+            'zusprechen', 'zuspringen', 'zuspruch', 'zustand', 'zustande', 'zuständig', 'zuständigkeit', 'zustatten', 'zustechen', 'zustecken',
+            'zustehen', 'zsteigen', 'zustellen', 'zusteller', 'zustellung', 'zustimmen', 'zustimmung', 'zustopfen', 'zustöpseln', 'zustoßen',
+            'zustreben', 'zuströmen', 'zustürzen', 'zutage', 'zutat', 'zuteil', 'zuteilen', 'zuteilung', 'zutiefst', 'zutragen',
+            'zuträglich', 'zutrauen', 'zutraulich', 'zutreffen', 'zutreffend', 'zutreiben', 'zutreten', 'zutrinken', 'zutritt', 'zutun',
+            'zuunterst', 'zuverlässig', 'zuversicht', 'zuversichtlich', 'zuviel', 'zuvor', 'zuvorderst', 'zuvorkommen', 'zuvorkommend', 'zuwachs',
+            'zuwachsen', 'zuwägen', 'zuwandern', 'zuwanderung', 'zuwarten', 'zuwege', 'zuwehen', 'zuweilen', 'zuweisen', 'zuweisung',
+            'zuwenden', 'zuwendung', 'zuwerfen', 'zuwider', 'zuwiderhandeln', 'zuwinken', 'zuzahlen', 'zuzahlung', 'zuzählen', 'zuzeiten',
+            'zuziehen', 'zuziehung', 'zuzüglich', 'zuzug', 'zuzwinkern', 'zwang', 'zwängen', 'zwanghaft', 'zwanglos', 'zwangs',
+            'zwanzig', 'zwanzigste', 'zwar', 'zweck', 'zweckdienlich', 'zwecklos', 'zweckmäßig', 'zwecks', 'zwei', 'zweideutig',
+            'zweierlei', 'zweifach', 'zweifel', 'zweifelhaft', 'zweifellos', 'zweifeln', 'zweifler', 'zweig', 'zweigen', 'zweigleisig',
+            'zweimal', 'zweirad', 'zweiseitig', 'zweistellig', 'zweite', 'zweiteilen', 'zweitens', 'zweitklassig', 'zwerchfell', 'zwerg',
+            'zwergin', 'zwetschge', 'zwickel', 'zwicken', 'zwicker', 'zwickmühle', 'zwieback', 'zwiebel', 'zwiebeln', 'zwiefach',
+            'zwiegespräch', 'zwielicht', 'zwiespalt', 'zwiespältig', 'zwietracht', 'zwilling', 'zwinge', 'zwingen', 'zwingend', 'zwinger',
+            'zwinkern', 'zwirbel', 'zwirbeln', 'zwirn', 'zwirnen', 'zwischen', 'zwischenakt', 'zwischenbilanz', 'zwischending', 'zwischendurch',
+            'zwischenfall', 'zwischenfrage', 'zwischengeschoss', 'zwischenhandel', 'zwischenjahr', 'zwischenlanden', 'zwischenmahlzeit', 'zwischenmenschlich', 'zwischenprüfung', 'zwischenraum',
+            'zwischenruf', 'zwischenspiel', 'zwischenstaatlich', 'zwischenstation', 'zwischenstopp', 'zwischenstück', 'zwischensumme', 'zwischenton', 'zwischenwand', 'zwischenzeit',
+            'zwist', 'zwistigkeit', 'zwitschern', 'zwitter', 'zwölf', 'zwölfte', 'zyan', 'zyklisch', 'zyklon', 'zyklop',
+            'zyklus', 'zylinder', 'zylindrisch', 'zyniker', 'zynisch', 'zynismus', 'zypresse', 'zyste'
+          ].slice(0, 260)
+        },
+
+        'ISO-FR': {
+          name: 'ISO-FR (French AZERTY)',
+          type: 'ISO',
+          keyCount: 62,
+          homeRow: { LP: 'q', LR: 's', LM: 'd', LI: 'f', RI: 'j', RM: 'k', RR: 'l', RP: 'm' },
+          rows: [
+            [
+              k('²', ['²'], 'LP'), k('&', ['&', '1'], 'LP'), k('é', ['é', '2'], 'LR'), k('"', ['"', '3'], 'LM'),
+              k("'", ["'", '4'], 'LI'), k('(', ['(', '5'], 'LI'), k('-', ['-', '6'], 'RI'), k('è', ['è', '7'], 'RI'),
+              k('_', ['_', '8'], 'RM'), k('ç', ['ç', '9'], 'RR'), k('à', ['à', '0'], 'RP'), k(')', [')', '°'], 'RP'),
+              k('=', ['=', '+'], 'RP'), k('Bksp', ['Backspace'], 'RP', 8)
+            ],
+            [
+              k('Tab', ['Tab'], 'LP', 6), k('a', ['a', 'A'], 'LP'), k('z', ['z', 'Z'], 'LR'), k('e', ['e', 'E'], 'LM'),
+              k('r', ['r', 'R'], 'LI'), k('t', ['t', 'T'], 'LI'), k('y', ['y', 'Y'], 'RI'), k('u', ['u', 'U'], 'RI'),
+              k('i', ['i', 'I'], 'RM'), k('o', ['o', 'O'], 'RR'), k('p', ['p', 'P'], 'RP'), k('^', ['^', '¨'], 'RP'),
+              k('$', ['$', '£'], 'RP'), k('Enter', ['Enter'], 'RP', 6, 'iso-enter-top')
+            ],
+            [
+              k('Caps', ['CapsLock'], 'LP', 7), k('q', ['q', 'Q'], 'LP'), k('s', ['s', 'S'], 'LR'), k('d', ['d', 'D'], 'LM'),
+              k('f', ['f', 'F'], 'LI'), k('g', ['g', 'G'], 'LI'), k('h', ['h', 'H'], 'RI'), k('j', ['j', 'J'], 'RI'),
+              k('k', ['k', 'K'], 'RM'), k('l', ['l', 'L'], 'RR'), k('m', ['m', 'M'], 'RP'), k('ù', ['ù', '%'], 'RP'),
+              k('*', ['*', 'µ'], 'RP'), k('', ['Enter'], 'RP', 5, 'iso-enter-bottom')
+            ],
+            [
+              k('Shift', ['Shift'], 'LP', 5), k('<', ['<', '>'], 'LP'), k('w', ['w', 'W'], 'LP'), k('x', ['x', 'X'], 'LR'),
+              k('c', ['c', 'C'], 'LM'), k('v', ['v', 'V'], 'LI'), k('b', ['b', 'B'], 'LI'), k('n', ['n', 'N'], 'RI'),
+              k(',', [',', '?'], 'RI'), k(';', [';', '.'], 'RM'), k(':', [':', '/'], 'RR'), k('!', ['!', '§'], 'RP'),
+              k('Shift', ['Shift'], 'RP', 11)
+            ],
+            [
+              k('Ctrl', ['Control'], 'LP', 5), k('Win', ['Meta'], 'LP', 5), k('Alt', ['Alt'], 'TH', 5),
+              k('Space', [' '], 'TH', 25),
+              k('AltGr', ['AltGraph'], 'TH', 5), k('Fn', ['Fn'], 'RP', 5), k('Menu', ['ContextMenu'], 'RP', 5), k('Ctrl', ['Control'], 'RP', 5)
+            ]
+          ],
+          diagnosticPassages: [
+            "une bonne posture en azerty garde chaque touche à portée immédiate de vos doigts. travaillez un rythme calme et régulier pour maîtriser les accents comme é, è, ç, à et ù sans effort.",
+            "la précision précède toujours la vitesse. gardez les poignets détendus sur la rangée de repos et laissez vos doigts retrouver naturellement chaque lettre française."
+          ],
+          generalPassages: [
+            "des séances courtes et régulières renforcent rapidement votre mémoire musculaire. observez votre fluidité sur les touches externes et maintenez une cadence douce et constante.",
+            "un clavier bien maîtrisé offre un confort remarquable lorsque la posture reste équilibrée. privilégiez des frappes légères et régulières plutôt que la précipitation."
+          ],
+          wordBank: [
+            'accès', 'accord', 'action', 'actuel', 'adapter', 'affaire', 'agent', 'agile', 'aider', 'aimer',
+            'aller', 'alors', 'ami', 'amour', 'analyse', 'ancien', 'angle', 'animal', 'année', 'aperçu',
+            'appel', 'appui', 'après', 'arbre', 'argent', 'arme', 'art', 'article', 'aspect', 'assez',
+            'atelier', 'attente', 'attirer', 'aucun', 'auteur', 'autre', 'avance', 'avant', 'avenir', 'avion',
+            'avis', 'avoir', 'azur', 'bague', 'bain', 'balade', 'balle', 'banque', 'barre', 'base',
+            'bateau', 'beau', 'besoin', 'bientôt', 'blanc', 'bleu', 'bloc', 'bois', 'boîte', 'bonheur',
+            'bord', 'bouche', 'boucle', 'bougie', 'branche', 'bras', 'bravo', 'bref', 'briller', 'bruit',
+            'bureau', 'but', 'câble', 'cadeau', 'cadre', 'café', 'cahier', 'calme', 'caméra', 'camp',
+            'canal', 'capable', 'capteur', 'carnet', 'carré', 'carte', 'case', 'cause', 'centre', 'cercle',
+            'certain', 'chaîne', 'chaise', 'chaleur', 'champ', 'chance', 'changer', 'chant', 'chaque', 'charge',
+            'charme', 'chasse', 'chat', 'chaud', 'chemin', 'cher', 'chercher', 'cheval', 'cheveu', 'chien',
+            'chiffre', 'choix', 'chose', 'ciel', 'cinq', 'circuit', 'cité', 'citron', 'clair', 'clarté',
+            'classe', 'clavier', 'clé', 'client', 'climat', 'cloche', 'club', 'code', 'cœur', 'coffre',
+            'coin', 'colère', 'colis', 'colline', 'colonne', 'combat', 'comme', 'comment', 'commun', 'compact',
+            'complet', 'compte', 'concept', 'concert', 'concret', 'confort', 'connu', 'conseil', 'contact', 'conte',
+            'content', 'contenu', 'contrat', 'contre', 'copie', 'coque', 'corde', 'corps', 'correct', 'côte',
+            'côté', 'coton', 'couche', 'coude', 'couleur', 'couloir', 'coup', 'coupe', 'couper', 'couple',
+            'courage', 'courant', 'courbe', 'courir', 'cours', 'course', 'court', 'cousin', 'couteau', 'coût',
+            'couvert', 'couvrir', 'crayon', 'créer', 'crème', 'creux', 'crier', 'crise', 'cristal', 'croire',
+            'croix', 'cruel', 'cube', 'cuir', 'cuisine', 'cuivre', 'culture', 'curieux', 'cycle', 'dame',
+            'danger', 'dans', 'danse', 'date', 'débat', 'débit', 'début', 'décider', 'déclarer', 'décor',
+            'décrire', 'dedans', 'défaut', 'défense', 'défi', 'définir', 'degré', 'dehors', 'déjà', 'délai',
+            'délicat', 'demain', 'demande', 'demeure', 'demi', 'dense', 'dent', 'départ', 'dépend', 'dépense',
+            'dépôt', 'depuis', 'dernier', 'derrière', 'dès', 'désir', 'désolé', 'dessin', 'dessous', 'dessus',
+            'destin', 'détail', 'détente', 'détruire', 'deux', 'devant', 'devenir', 'devoir', 'dialogue', 'diamant',
+            'dicter', 'différer', 'digital', 'digne', 'dimanche', 'dîner', 'dire', 'direct', 'diriger', 'discret',
+            'disque', 'distance', 'divers', 'diviser', 'dix', 'docteur', 'doigt', 'domaine', 'donc', 'donner',
+            'dont', 'dormir', 'dos', 'dossier', 'double', 'douceur', 'douche', 'doute', 'doux', 'douze',
+            'drame', 'drapeau', 'dresser', 'droit', 'droite', 'drôle', 'duel', 'dur', 'durable', 'durant',
+            'durée', 'durer', 'eau', 'écart', 'échange', 'échelle', 'écho', 'éclair', 'éclat', 'école',
+            'économie', 'écouter', 'écran', 'écrire', 'écriture', 'écume', 'éditer', 'édition', 'effet', 'effort',
+            'égal', 'égard', 'église', 'élan', 'élégant', 'élément', 'élève', 'élever', 'élire', 'elle',
+            'éloge', 'éloigné', 'émail', 'emballage', 'émission', 'émotion', 'empire', 'emploi', 'employé', 'emporter',
+            'encore', 'encre', 'endroit', 'énergie', 'enfance', 'enfant', 'enfer', 'enfin', 'engager', 'énigme',
+            'enjeu', 'enlever', 'ennemi', 'énorme', 'enquête', 'ensemble', 'ensuite', 'entendre', 'entier', 'entourer',
+            'entrée', 'entrer', 'envers', 'envie', 'environ', 'envoi', 'envoyer', 'épais', 'épaule', 'épée',
+            'épice', 'épine', 'épisode', 'époque', 'épouse', 'épreuve', 'épuiser', 'équipe', 'équilibre', 'équiper',
+            'ère', 'erreur', 'escalier', 'espace', 'espèce', 'espérer', 'espoir', 'esprit', 'essai', 'essayer',
+            'essence', 'essor', 'estime', 'estimer', 'étage', 'étaler', 'étang', 'étape', 'état', 'été',
+            'éteindre', 'étendre', 'étendu', 'éternel', 'éthique', 'étoile', 'étonner', 'étroit', 'étude', 'étudier',
+            'étui', 'euro', 'évaluer', 'évasion', 'éveil', 'événement', 'éventail', 'évident', 'éviter', 'évoluer',
+            'évoquer', 'exact', 'examen', 'excès', 'exclure', 'excuse', 'exemple', 'exercer', 'exiger', 'exil',
+            'exister', 'exode', 'expert', 'expliquer', 'exploit', 'exposer', 'express', 'externe', 'extra', 'extrême',
+            'fable', 'face', 'facile', 'façon', 'facteur', 'facture', 'faible', 'faille', 'faim', 'faire',
+            'fait', 'falaise', 'falloir', 'fameux', 'famille', 'famine', 'farine', 'fatal', 'fatigue', 'faute',
+            'fauteuil', 'faux', 'faveur', 'favori', 'féerie', 'feindre', 'fêler', 'femme', 'fendre', 'fenêtre',
+            'fente', 'fer', 'ferme', 'fermer', 'fermeté', 'féroce', 'fertile', 'fête', 'fêter', 'feu',
+            'feuille', 'février', 'fiable', 'fibre', 'ficelle', 'fiche', 'fichier', 'fidèle', 'fier', 'fierté',
+            'fièvre', 'figue', 'figure', 'figurer', 'fil', 'file', 'filer', 'filet', 'filiale', 'filière',
+            'fille', 'film', 'filmer', 'filou', 'fils', 'filtre', 'filtrer', 'fin', 'final', 'finance',
+            'finesse', 'finir', 'firme', 'fiscal', 'fixe', 'fixer', 'flacon', 'flair', 'flamme', 'flanc',
+            'flâner', 'flaque', 'flash', 'flatter', 'flèche', 'fleur', 'fleurir', 'fleuve', 'flexible', 'flocon',
+            'flore', 'flot', 'flotte', 'flotter', 'flou', 'fluide', 'flûte', 'flux', 'focal', 'foi',
+            'foie', 'foin', 'foire', 'fois', 'folie', 'foncé', 'foncer', 'fonction', 'fond', 'fonder',
+            'fondre', 'fontaine', 'fonte', 'force', 'forcer', 'forêt', 'forger', 'format', 'forme', 'former',
+            'formule', 'fort', 'fortune', 'forum', 'fosse', 'fossé', 'fossile', 'fou', 'foudre', 'fouet',
+            'fougère', 'fouille', 'fouiller', 'foule', 'four', 'fourche', 'fourmi', 'fournir', 'fourreau', 'foyer',
+            'fraction', 'fragile', 'fragment', 'fraîche', 'frais', 'fraise', 'franc', 'franche', 'franchir', 'frange',
+            'frapper', 'fraude', 'frayer', 'frein', 'freiner', 'frêle', 'frémir', 'frêne', 'fréquent', 'frère',
+            'fresque', 'fret', 'friand', 'friche', 'friction', 'frigo', 'frimas', 'frime', 'friper', 'frire',
+            'frise', 'friser', 'frisson', 'frite', 'frivole', 'froid', 'froisser', 'frôler', 'fromage', 'froncer',
+            'fronde', 'front', 'frotter', 'fruit', 'frustrer', 'fugace', 'fugue', 'fuir', 'fuite', 'fumée',
+            'fumer', 'fumeux', 'funèbre', 'funeste', 'fureur', 'furie', 'furieux', 'furtif', 'fuseau', 'fusée',
+            'fusil', 'fusion', 'futile', 'futur', 'fuyant', 'gâcher', 'gadget', 'gaffe', 'gage', 'gager',
+            'gagnant', 'gagner', 'gai', 'gaieté', 'gaillard', 'gain', 'gaine', 'gala', 'galant', 'galaxie',
+            'gale', 'galère', 'galerie', 'galet', 'galette', 'galop', 'galoper', 'gamin', 'gamme', 'gant',
+            'garage', 'garant', 'garantir', 'garçon', 'garde', 'garder', 'gardien', 'gare', 'garer', 'gargote',
+            'garnir', 'garrot', 'gâteau', 'gâter', 'gauche', 'gaucher', 'gaufre', 'gaule', 'gave', 'gaver',
+            'gaz', 'gaze', 'gazelle', 'gazeux', 'gazon', 'géant', 'geindre', 'gel', 'gelée', 'geler',
+            'gélule', 'gémir', 'gemme', 'gênant', 'gencive', 'gendre', 'gêne', 'gêner', 'général', 'générer',
+            'généreux', 'genèse', 'génial', 'génie', 'genou', 'genre', 'gens', 'gentil', 'géode', 'geôle',
+            'gérant', 'gerbe', 'gercer', 'gérer', 'germe', 'germer', 'gésir', 'geste', 'gestion', 'gibier',
+            'gifle', 'gifler', 'gigoter', 'gigot', 'gilet', 'girafe', 'giron', 'girouette', 'gisant', 'gisement',
+            'gîte', 'givre', 'glace', 'glacé', 'glacer', 'glacier', 'glacis', 'glaçon', 'glaive', 'gland',
+            'glande', 'glaner', 'glapir', 'glas', 'glèbe', 'glisser', 'glissière', 'global', 'globe', 'gloire',
+            'gloria', 'glorieux', 'glose', 'gloser', 'glotte', 'glouton', 'glu', 'gluant', 'glucose', 'gnome',
+            'goal', 'gobelet', 'gober', 'godet', 'goéland', 'goélette', 'gogo', 'goinfre', 'goitre', 'golf',
+            'golfe', 'gomme', 'gommer', 'gond', 'gondole', 'gondoler', 'gonfler', 'gong', 'gorge', 'gorgée',
+            'gorger', 'gorille', 'gosier', 'gosse', 'gothique', 'gouache', 'goudron', 'gouffre', 'goujat', 'goujon',
+            'goulag', 'goule', 'goulet', 'goulot', 'goulu', 'goupil', 'goupille', 'gourde', 'gourdin', 'gourmand',
+            'gourmet', 'gousse', 'goût', 'goûter', 'goutte', 'goutter', 'gouverne', 'grâce', 'gracier', 'gracieux',
+            'grade', 'grader', 'gradin', 'graduel', 'graduer', 'graffiti', 'grain', 'graine', 'graisse', 'graisser',
+            'gramme', 'grand', 'grandeur', 'grandir', 'grange', 'granit', 'granule', 'graphe', 'graphie', 'grappe',
+            'grappin', 'gras', 'gratter', 'gratuit', 'gravats', 'grave', 'graver', 'graveur', 'gravier', 'gravir',
+            'gravité', 'graviter', 'gravure', 'gré', 'grec', 'gredin', 'greffe', 'greffer', 'greffier', 'greffon',
+            'grège', 'grêle', 'grêler', 'grêlon', 'grelot', 'grenade', 'grenat', 'grenier', 'grenouille', 'grès',
+            'grésil', 'grève', 'grever', 'gréviste', 'gribouiller', 'grief', 'griffe', 'griffer', 'griffon', 'grignoter',
+            'gril', 'grill', 'grillade', 'grille', 'griller', 'grillon', 'grimace', 'grimer', 'grimper', 'grincer',
+            'gringalet', 'griotte', 'grippe', 'gripper', 'gris', 'grisaille', 'griser', 'grison', 'grive', 'grog',
+            'groggy', 'grognard', 'grogne', 'grogner', 'grognon', 'groin', 'grommeler', 'gronder', 'groom', 'gros',
+            'groseille', 'grosse', 'grosseur', 'grossier', 'grossir', 'grotesque', 'grotte', 'grouiller', 'groupe', 'grouper',
+            'gruau', 'grue', 'gruger', 'grumeau', 'grunge', 'gruyère', 'guano', 'gué', 'guenille', 'guenon',
+            'guêpe', 'guépier', 'guère', 'guéret', 'guéridon', 'guérilla', 'guérir', 'guérison', 'guerre', 'guerrier',
+            'guet', 'guêtre', 'guetter', 'guetteur', 'gueule', 'gueuler', 'gueux', 'gui', 'guichet', 'guide',
+            'guider', 'guidon', 'guigne', 'guigner', 'guignol', 'guilde', 'guillemet', 'guilleret', 'guimauve', 'guimbarde',
+            'guindé', 'guinguette', 'guipure', 'guirlande', 'guise', 'guitare', 'gulden', 'guppy', 'guru', 'gustatif',
+            'guttural', 'gym', 'gymnase', 'gymnaste', 'gypse', 'gyroscope'
+          ].slice(0, 260)
+        }
+      };
+
+      /***********************************************************************
+       * 3. IN-MEMORY SESSION STATE (Resets on reload)
+       ***********************************************************************/
+      const state = {
+        layoutId: 'ANSI',
+        mode: 'diagnostic', // 'diagnostic' | 'targeted' | 'general'
+        kbAnalysisView: 'heatmap', // 'heatmap' | 'fingerGuide'
+
+        // Active typing test state
+        targetText: '',
+        typedChars: [], // array of { expected, actual, correct }
+        currentIndex: 0,
+        startedAt: null,
+        lastKeyTime: null,
+        isRunning: false,
+        liveTimer: null,
+
+        // Per-test keystroke telemetry (includes mistakes even if backspaced)
+        keyTelemetry: {}, // charLower -> { attempts, errors, latencies: [] }
+        totalKeystrokes: 0,
+        totalErrors: 0,
+
+        // Session tracking (in-memory only)
+        sessionTests: 0,
+        sessionWpmHistory: [],
+        sessionAccHistory: [],
+
+        // Weak-area baseline & active targets
+        weakKeys: [], // array of charLower
+        weakZones: [], // array of zoneId ('LP', etc.)
+        baselineWeakMetrics: null, // { acc, avgLatency, keys: [] }
+        lastDeltaReport: null,
+        lastResults: null,
+      };
+
+      /***********************************************************************
+       * 4. DOM REFERENCES
+       ***********************************************************************/
+      const els = {
+        layoutSelect: document.getElementById('layoutSelect'),
+        themeToggle: document.getElementById('themeToggle'),
+        resetBtn: document.getElementById('resetBtn'),
+        sessionStatsText: document.getElementById('sessionStatsText'),
+
+        typingView: document.getElementById('typingView'),
+        resultsView: document.getElementById('resultsView'),
+
+        modeBadge: document.getElementById('modeBadge'),
+        modeSubtitle: document.getElementById('modeSubtitle'),
+        liveWpm: document.getElementById('liveWpm'),
+        liveAcc: document.getElementById('liveAcc'),
+        liveProgress: document.getElementById('liveProgress'),
+        progressBar: document.getElementById('progressBar'),
+        typingCard: document.getElementById('typingCard'),
+        typingText: document.getElementById('typingText'),
+        layoutInfoBadge: document.getElementById('layoutInfoBadge'),
+        nextFingerHint: document.getElementById('nextFingerHint'),
+        liveKeyboard: document.getElementById('liveKeyboard'),
+
+        resWpm: document.getElementById('resWpm'),
+        resMedianLatency: document.getElementById('resMedianLatency'),
+        resAcc: document.getElementById('resAcc'),
+        resKeystrokes: document.getElementById('resKeystrokes'),
+        resStatusText: document.getElementById('resStatusText'),
+        btnPracticeWeak: document.getElementById('btnPracticeWeak'),
+        btnGeneralPractice: document.getElementById('btnGeneralPractice'),
+
+        deltaReportCard: document.getElementById('deltaReportCard'),
+        deltaHeadline: document.getElementById('deltaHeadline'),
+        deltaAccValue: document.getElementById('deltaAccValue'),
+        deltaLatValue: document.getElementById('deltaLatValue'),
+
+        tabHeatmap: document.getElementById('tabHeatmap'),
+        tabFingerGuide: document.getElementById('tabFingerGuide'),
+        kbViewSubtitle: document.getElementById('kbViewSubtitle'),
+        analysisKeyboard: document.getElementById('analysisKeyboard'),
+        heatmapLegend: document.getElementById('heatmapLegend'),
+        fingerLegend: document.getElementById('fingerLegend'),
+        zoneBreakdownGrid: document.getElementById('zoneBreakdownGrid'),
+        tipsList: document.getElementById('tipsList'),
+
+        keyTooltip: document.getElementById('keyTooltip'),
+        ttKey: document.getElementById('ttKey'),
+        ttStats: document.getElementById('ttStats'),
+      };
+
+      /***********************************************************************
+       * 5. HELPER UTILITIES
+       ***********************************************************************/
+      function getLayout() {
+        return LAYOUTS[state.layoutId] || LAYOUTS.ANSI;
+      }
+
+      function findKeyForChar(char) {
+        const layout = getLayout();
+        if (!char) return null;
+        const lower = char.toLowerCase();
+        for (const row of layout.rows) {
+          for (const key of row) {
+            if (key.chars.includes(char) || key.chars.includes(lower)) {
+              return key;
+            }
+          }
+        }
+        return null;
+      }
+
+      function computeMedian(arr) {
+        if (!arr || arr.length === 0) return 0;
+        const sorted = [...arr].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        return sorted.length % 2 !== 0
+          ? sorted[mid]
+          : (sorted[mid - 1] + sorted[mid]) / 2;
+      }
+
+      function computeAvg(arr) {
+        if (!arr || arr.length === 0) return 0;
+        return arr.reduce((sum, v) => sum + v, 0) / arr.length;
+      }
+
+      function pickRandom(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+      }
+
+      function generateTargetedPassage(weakKeys, wordCount = 32) {
+        const layout = getLayout();
+        const bank = layout.wordBank || EN_WORD_BANK;
+        const targetSet = new Set(weakKeys.map((c) => c.toLowerCase()));
+
+        // Score words by how many target weak characters they contain
+        const scored = bank.map((word) => {
+          let score = 0;
+          const lower = word.toLowerCase();
+          for (const ch of lower) {
+            if (targetSet.has(ch)) score += 1;
+          }
+          return { word, score };
+        });
+
+        const strongMatches = scored.filter((w) => w.score >= 2).map((w) => w.word);
+        const singleMatches = scored.filter((w) => w.score === 1).map((w) => w.word);
+        const fallback = bank;
+
+        const chosen = [];
+        for (let i = 0; i < wordCount; i++) {
+          let pool = fallback;
+          const r = Math.random();
+          if (strongMatches.length >= 6 && r < 0.65) {
+            pool = strongMatches;
+          } else if (singleMatches.length >= 6 && r < 0.92) {
+            pool = singleMatches;
+          } else if (strongMatches.length > 0 && r < 0.75) {
+            pool = strongMatches;
+          }
+          let word = pickRandom(pool);
+          // Avoid immediate duplicates
+          if (chosen.length > 0 && word === chosen[chosen.length - 1]) {
+            word = pickRandom(pool);
+          }
+          chosen.push(word);
+        }
+
+        // If any weak key is a symbol/punctuation not in wordBank, sprinkle it cleanly
+        const nonLetters = [...targetSet].filter((c) => !/[a-zàèéìòùäöüßç]/i.test(c) && c !== ' ');
+        if (nonLetters.length > 0) {
+          for (let i = 4; i < chosen.length; i += 6) {
+            const sym = nonLetters[(i / 6 | 0) % nonLetters.length];
+            chosen[i] = chosen[i] + sym;
+          }
+        }
+
+        return chosen.join(' ');
+      }
+
+      function generateGeneralPassage(wordCount = 34) {
+        const layout = getLayout();
+        if (Math.random() < 0.45 && layout.generalPassages && layout.generalPassages.length > 0) {
+          return pickRandom(layout.generalPassages);
+        }
+        const bank = layout.wordBank || EN_WORD_BANK;
+        const words = [];
+        for (let i = 0; i < wordCount; i++) {
+          let w = pickRandom(bank);
+          if (words.length > 0 && w === words[words.length - 1]) {
+            w = pickRandom(bank);
+          }
+          words.push(w);
+        }
+        return words.join(' ');
+      }
+
+      /***********************************************************************
+       * 6. 60% KEYBOARD RENDERER (Live & Analysis Modes)
+       ***********************************************************************/
+      function renderKeyboard(container, options = {}) {
+        const layout = getLayout();
+        const { mode = 'live', keyStats = {}, medianLatency = 200 } = options;
+        container.innerHTML = '';
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'space-y-1';
+
+        layout.rows.forEach((row) => {
+          const rowEl = document.createElement('div');
+          rowEl.className = 'kb-grid';
+
+          row.forEach((keyDef) => {
+            const cap = document.createElement('div');
+            cap.style.gridColumn = `span ${keyDef.w} / span ${keyDef.w}`;
+            cap.dataset.keyId = keyDef.id;
+            cap.dataset.chars = keyDef.chars.join('|');
+            cap.dataset.finger = keyDef.finger;
+
+            let baseStyle =
+              'keycap h-9 sm:h-11 text-[10px] sm:text-xs font-medium border ' +
+              keyDef.extraClass +
+              ' ';
+
+            if (mode === 'live') {
+              baseStyle +=
+                'bg-slate-100 dark:bg-obsidian-800 border-slate-200/90 dark:border-slate-700/80 text-slate-700 dark:text-slate-300';
+            } else if (mode === 'fingerGuide') {
+              const fInfo = FINGERS[keyDef.finger] || FINGERS.TH;
+              baseStyle += fInfo.color;
+            } else if (mode === 'heatmap') {
+              const perf = getKeyPerformance(keyDef, keyStats, medianLatency);
+              if (perf.status === 'untested') {
+                baseStyle +=
+                  'bg-slate-100/70 dark:bg-obsidian-800/60 border-slate-200/80 dark:border-slate-800 text-slate-400 dark:text-slate-500';
+              } else if (perf.status === 'weak') {
+                baseStyle +=
+                  'bg-rose-500/85 border-rose-400 text-white shadow-sm';
+              } else if (perf.status === 'moderate') {
+                baseStyle +=
+                  'bg-amber-500/80 border-amber-400 text-slate-950 shadow-sm';
+              } else {
+                baseStyle +=
+                  'bg-emerald-500/80 border-emerald-400 text-slate-950 shadow-sm';
+              }
+
+              // Hover tooltip for analysis keyboard
+              cap.addEventListener('mouseenter', (e) => showKeyTooltip(e, keyDef, perf));
+              cap.addEventListener('mousemove', (e) => moveKeyTooltip(e));
+              cap.addEventListener('mouseleave', hideKeyTooltip);
+            }
+
+            if (mode === 'fingerGuide') {
+              cap.addEventListener('mouseenter', (e) => {
+                const fInfo = FINGERS[keyDef.finger] || FINGERS.TH;
+                showKeyTooltip(e, keyDef, { status: 'guide', fingerName: fInfo.name });
+              });
+              cap.addEventListener('mousemove', (e) => moveKeyTooltip(e));
+              cap.addEventListener('mouseleave', hideKeyTooltip);
+            }
+
+            cap.className = baseStyle;
+
+            // Main label
+            const lbl = document.createElement('span');
+            lbl.className = 'leading-none truncate max-w-full px-0.5';
+            lbl.textContent = keyDef.label;
+            cap.appendChild(lbl);
+
+            // Home row tactile bump indicator (F and J)
+            if (keyDef.label === 'f' || keyDef.label === 'j') {
+              const bump = document.createElement('span');
+              bump.className = 'w-2.5 h-0.5 rounded-full bg-current opacity-50 mt-1';
+              cap.appendChild(bump);
+            }
+
+            rowEl.appendChild(cap);
+          });
+
+          wrapper.appendChild(rowEl);
+        });
+
+        container.appendChild(wrapper);
+      }
+
+      function getKeyPerformance(keyDef, keyStats, medianLatency) {
+        // Aggregate telemetry across all characters mapped to this physical key
+        let attempts = 0;
+        let errors = 0;
+        let latencies = [];
+
+        keyDef.chars.forEach((ch) => {
+          const lower = ch.toLowerCase();
+          const stat = keyStats[lower];
+          if (stat) {
+            attempts += stat.attempts;
+            errors += stat.errors;
+            latencies = latencies.concat(stat.latencies);
+          }
+        });
+
+        if (attempts === 0) {
+          return { status: 'untested', attempts: 0, errors: 0, acc: null, avgLat: null };
+        }
+
+        const acc = Math.round(((attempts - errors) / attempts) * 100);
+        const avgLat = latencies.length > 0 ? Math.round(computeAvg(latencies)) : null;
+
+        let status = 'strong';
+        const isSpace = keyDef.chars.includes(' ');
+        if (!isSpace) {
+          const isSlow = avgLat !== null && avgLat > medianLatency * 1.28 && avgLat > 165;
+          const isModSlow = avgLat !== null && avgLat > medianLatency * 1.12 && avgLat > 140;
+          if (acc < 92 || isSlow) {
+            status = 'weak';
+          } else if (acc < 97 || isModSlow) {
+            status = 'moderate';
+          }
+        }
+
+        return { status, attempts, errors, acc, avgLat };
+      }
+
+      function showKeyTooltip(e, keyDef, perf) {
+        const fInfo = FINGERS[keyDef.finger] || FINGERS.TH;
+        els.ttKey.textContent = `Key: ${keyDef.label || 'Enter'}`;
+        if (perf.status === 'guide') {
+          els.ttStats.innerHTML = `<div>Assigned: <strong>${fInfo.name}</strong></div>`;
+        } else if (perf.status === 'untested') {
+          els.ttStats.innerHTML = `
+            <div>Status: Untested</div>
+            <div>Finger: ${fInfo.name}</div>
+          `;
+        } else {
+          els.ttStats.innerHTML = `
+            <div>Accuracy: <strong>${perf.acc}%</strong> (${perf.attempts - perf.errors}/${perf.attempts})</div>
+            <div>Avg Latency: <strong>${perf.avgLat !== null ? perf.avgLat + 'ms' : '—'}</strong></div>
+            <div>Finger: ${fInfo.name}</div>
+          `;
+        }
+        els.keyTooltip.classList.remove('hidden');
+        moveKeyTooltip(e);
+      }
+
+      function moveKeyTooltip(e) {
+        const pad = 14;
+        let x = e.clientX + pad;
+        let y = e.clientY + pad;
+        const rect = els.keyTooltip.getBoundingClientRect();
+        if (x + rect.width > window.innerWidth - 10) x = e.clientX - rect.width - pad;
+        if (y + rect.height > window.innerHeight - 10) y = e.clientY - rect.height - pad;
+        els.keyTooltip.style.left = x + 'px';
+        els.keyTooltip.style.top = y + 'px';
+      }
+
+      function hideKeyTooltip() {
+        els.keyTooltip.classList.add('hidden');
+      }
+
+      /***********************************************************************
+       * 7. TYPING SESSION LIFECYCLE
+       ***********************************************************************/
+      function startSession(mode, customText = null) {
+        state.mode = mode;
+        const layout = getLayout();
+
+        if (customText) {
+          state.targetText = customText;
+        } else if (mode === 'diagnostic') {
+          state.targetText = pickRandom(layout.diagnosticPassages);
+        } else if (mode === 'targeted' && state.weakKeys.length > 0) {
+          state.targetText = generateTargetedPassage(state.weakKeys, 32);
+        } else {
+          state.mode = 'general';
+          state.targetText = generateGeneralPassage(34);
+        }
+
+        state.typedChars = [];
+        state.currentIndex = 0;
+        state.startedAt = null;
+        state.lastKeyTime = null;
+        state.isRunning = false;
+        state.keyTelemetry = {};
+        state.totalKeystrokes = 0;
+        state.totalErrors = 0;
+
+        if (state.liveTimer) {
+          clearInterval(state.liveTimer);
+          state.liveTimer = null;
+        }
+
+        // Update UI headers
+        if (state.mode === 'diagnostic') {
+          els.modeBadge.textContent = 'Diagnostic Test';
+          els.modeBadge.className = 'px-2.5 py-1 rounded-md text-xs font-semibold tracking-wide uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25';
+          els.modeSubtitle.textContent = 'Type naturally to measure speed, accuracy, and identify weaker keyboard areas.';
+        } else if (state.mode === 'targeted') {
+          els.modeBadge.textContent = 'Weaker Areas Drill';
+          els.modeBadge.className = 'px-2.5 py-1 rounded-md text-xs font-semibold tracking-wide uppercase bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25';
+          els.modeSubtitle.textContent = `Focusing on weak keys: ${state.weakKeys.slice(0, 8).map((c) => c.toUpperCase()).join(', ')}`;
+        } else {
+          els.modeBadge.textContent = 'General Practice';
+          els.modeBadge.className = 'px-2.5 py-1 rounded-md text-xs font-semibold tracking-wide uppercase bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/25';
+          els.modeSubtitle.textContent = 'Overall typing practice to track session speed and accuracy.';
+        }
+
+        els.layoutInfoBadge.textContent = `${state.layoutId} • ${layout.keyCount} keys`;
+        els.typingCard.classList.remove('typing-running');
+
+        // Switch views
+        els.resultsView.classList.add('hidden');
+        els.typingView.classList.remove('hidden');
+
+        renderTypingText();
+        renderKeyboard(els.liveKeyboard, { mode: 'live' });
+        updateLiveMetrics();
+        highlightNextKey();
+      }
+
+      function renderTypingText() {
+        els.typingText.innerHTML = '';
+        const frag = document.createDocumentFragment();
+
+        for (let i = 0; i < state.targetText.length; i++) {
+          const span = document.createElement('span');
+          span.textContent = state.targetText[i];
+          span.dataset.idx = i;
+          if (i === 0) {
+            span.className = 'caret-active text-slate-600 dark:text-slate-300';
+          }
+          frag.appendChild(span);
+        }
+
+        els.typingText.appendChild(frag);
+      }
+
+      function updateCharStyling(index) {
+        const spans = els.typingText.children;
+        for (let i = Math.max(0, index - 1); i <= Math.min(spans.length - 1, index + 1); i++) {
+          const span = spans[i];
+          if (i < state.currentIndex) {
+            const entry = state.typedChars[i];
+            if (entry && entry.correct) {
+              span.className = 'text-slate-900 dark:text-slate-100';
+            } else {
+              span.className = 'text-rose-600 dark:text-rose-400 bg-rose-500/15 rounded-sm';
+            }
+          } else if (i === state.currentIndex) {
+            span.className = 'caret-active text-slate-600 dark:text-slate-300';
+          } else {
+            span.className = '';
+          }
+        }
+      }
+
+      function highlightNextKey() {
+        const caps = els.liveKeyboard.querySelectorAll('.keycap');
+        caps.forEach((c) => c.classList.remove('key-hint'));
+
+        if (state.currentIndex >= state.targetText.length) {
+          els.nextFingerHint.textContent = 'Done!';
+          return;
+        }
+
+        const nextChar = state.targetText[state.currentIndex];
+        const keyDef = findKeyForChar(nextChar);
+        if (keyDef) {
+          const cap = els.liveKeyboard.querySelector(`[data-key-id="${CSS.escape(keyDef.id)}"]`);
+          if (cap) cap.classList.add('key-hint');
+          const fInfo = FINGERS[keyDef.finger] || FINGERS.TH;
+          const displayChar = nextChar === ' ' ? 'Space' : `'${nextChar}'`;
+          els.nextFingerHint.textContent = `Next: ${displayChar} • ${fInfo.name}`;
+        } else {
+          els.nextFingerHint.textContent = `Next: '${nextChar}'`;
+        }
+      }
+
+      function flashLiveKey(char, isCorrect) {
+        const keyDef = findKeyForChar(char);
+        if (!keyDef) return;
+        const cap = els.liveKeyboard.querySelector(`[data-key-id="${CSS.escape(keyDef.id)}"]`);
+        if (!cap) return;
+        const cls = isCorrect ? 'key-flash-ok' : 'key-flash-err';
+        cap.classList.remove('key-flash-ok', 'key-flash-err');
+        void cap.offsetWidth;
+        cap.classList.add(cls);
+        setTimeout(() => cap.classList.remove(cls), 160);
+      }
+
+      function updateLiveMetrics() {
+        const total = state.targetText.length;
+        const done = state.currentIndex;
+        els.liveProgress.textContent = `${done}/${total}`;
+        els.progressBar.style.width = total > 0 ? `${Math.round((done / total) * 100)}%` : '0%';
+
+        let wpm = 0;
+        if (state.startedAt && done > 0) {
+          const elapsedMin = Math.max((performance.now() - state.startedAt) / 60000, 0.01);
+          const correctCount = state.typedChars.filter((c) => c.correct).length;
+          wpm = Math.round((correctCount / 5) / elapsedMin);
+        }
+        els.liveWpm.textContent = wpm;
+
+        const acc =
+          state.totalKeystrokes > 0
+            ? Math.max(0, Math.round(((state.totalKeystrokes - state.totalErrors) / state.totalKeystrokes) * 100))
+            : 100;
+        els.liveAcc.textContent = `${acc}%`;
+      }
+
+      function handleKeydown(e) {
+        // Only handle typing when typingView is visible
+        if (els.typingView.classList.contains('hidden')) return;
+
+        // Ignore shortcuts with Ctrl/Meta/Alt (except AltGr which is needed on ISO layouts)
+        if (e.ctrlKey || e.metaKey) return;
+
+        // Restart passage on Tab
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          startSession(state.mode, state.targetText);
+          return;
+        }
+
+        // Ignore non-character control keys and dead keys
+        const ignoredKeys = [
+          'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'Escape',
+          'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Dead',
+          'Home', 'End', 'PageUp', 'PageDown', 'Insert', 'Delete'
+        ];
+        if (ignoredKeys.includes(e.key)) return;
+
+        // Prevent Space from scrolling
+        if (e.key === ' ') {
+          e.preventDefault();
+        }
+
+        // Handle Backspace
+        if (e.key === 'Backspace') {
+          e.preventDefault();
+          if (state.currentIndex > 0) {
+            state.currentIndex--;
+            state.typedChars.pop();
+            updateCharStyling(state.currentIndex);
+            updateLiveMetrics();
+            highlightNextKey();
+          }
+          return;
+        }
+
+        // Only process single printable characters
+        if (e.key.length !== 1) return;
+
+        const now = performance.now();
+        if (!state.isRunning) {
+          state.isRunning = true;
+          state.startedAt = now;
+          state.lastKeyTime = now;
+          els.typingCard.classList.add('typing-running');
+          state.liveTimer = setInterval(updateLiveMetrics, 250);
+        }
+
+        const expected = state.targetText[state.currentIndex];
+        const actual = e.key;
+        const isCorrect = actual === expected;
+
+        // Record telemetry on the expected character
+        const lowerExp = expected.toLowerCase();
+        if (!state.keyTelemetry[lowerExp]) {
+          state.keyTelemetry[lowerExp] = { attempts: 0, errors: 0, latencies: [] };
+        }
+        state.keyTelemetry[lowerExp].attempts += 1;
+        state.totalKeystrokes += 1;
+
+        if (!isCorrect) {
+          state.keyTelemetry[lowerExp].errors += 1;
+          state.totalErrors += 1;
+        } else if (state.currentIndex > 0 && state.lastKeyTime !== null) {
+          const dt = now - state.lastKeyTime;
+          // Filter extreme pauses (> 2500ms) so AFK pauses don't distort latency
+          if (dt > 15 && dt < 2500) {
+            state.keyTelemetry[lowerExp].latencies.push(dt);
+          }
+        }
+
+        state.lastKeyTime = now;
+        state.typedChars.push({ expected, actual, correct: isCorrect });
+        state.currentIndex += 1;
+
+        flashLiveKey(actual, isCorrect);
+        updateCharStyling(state.currentIndex);
+        updateLiveMetrics();
+        highlightNextKey();
+
+        // Check completion
+        if (state.currentIndex >= state.targetText.length) {
+          finishSession();
+        }
+      }
+
+      /***********************************************************************
+       * 8. ANALYSIS, WEAK-AREA DETECTION & DELTA REPORTING
+       ***********************************************************************/
+      function finishSession() {
+        if (state.liveTimer) {
+          clearInterval(state.liveTimer);
+          state.liveTimer = null;
+        }
+        state.isRunning = false;
+
+        const elapsedMin = Math.max((performance.now() - state.startedAt) / 60000, 0.01);
+        const correctFinal = state.typedChars.filter((c) => c.correct).length;
+        const wpm = Math.round((correctFinal / 5) / elapsedMin);
+        const acc =
+          state.totalKeystrokes > 0
+            ? Math.max(0, Math.round(((state.totalKeystrokes - state.totalErrors) / state.totalKeystrokes) * 100))
+            : 100;
+
+        // Collect all latencies for median calculation
+        const allLatencies = [];
+        Object.values(state.keyTelemetry).forEach((s) => {
+          s.latencies.forEach((l) => allLatencies.push(l));
+        });
+        const medianLatency = Math.round(computeMedian(allLatencies)) || 180;
+
+        // Aggregate per-zone metrics across the 8 finger zones
+        const zoneStats = {};
+        ZONE_ORDER.forEach((z) => {
+          zoneStats[z] = { attempts: 0, errors: 0, latencies: [], acc: null, avgLat: null, isWeak: false };
+        });
+
+        const detectedWeakKeys = [];
+        Object.entries(state.keyTelemetry).forEach(([ch, stat]) => {
+          if (ch === ' ') return;
+          const keyDef = findKeyForChar(ch);
+          const keyAcc = ((stat.attempts - stat.errors) / stat.attempts) * 100;
+          const keyAvgLat = stat.latencies.length > 0 ? computeAvg(stat.latencies) : null;
+
+          const isSlow = keyAvgLat !== null && keyAvgLat > medianLatency * 1.28 && keyAvgLat > 165;
+          if (keyAcc < 92 || isSlow) {
+            detectedWeakKeys.push({
+              char: ch,
+              acc: Math.round(keyAcc),
+              avgLat: keyAvgLat ? Math.round(keyAvgLat) : null,
+              severity: (100 - keyAcc) * 2 + (keyAvgLat ? Math.max(0, keyAvgLat - medianLatency) / 10 : 0),
+            });
+          }
+
+          if (keyDef && zoneStats[keyDef.finger]) {
+            const z = zoneStats[keyDef.finger];
+            z.attempts += stat.attempts;
+            z.errors += stat.errors;
+            z.latencies = z.latencies.concat(stat.latencies);
+          }
+        });
+
+        detectedWeakKeys.sort((a, b) => b.severity - a.severity);
+
+        const detectedWeakZones = [];
+        ZONE_ORDER.forEach((zId) => {
+          const z = zoneStats[zId];
+          if (z.attempts > 0) {
+            z.acc = Math.round(((z.attempts - z.errors) / z.attempts) * 100);
+            z.avgLat = z.latencies.length > 0 ? Math.round(computeAvg(z.latencies)) : null;
+            const zoneSlow = z.avgLat !== null && z.avgLat > medianLatency * 1.22 && z.avgLat > 165;
+            if (z.attempts >= 2 && (z.acc < 93 || zoneSlow)) {
+              z.isWeak = true;
+              detectedWeakZones.push(zId);
+            }
+          }
+        });
+
+        // Compute targeted delta report if this was a targeted exercise
+        let deltaReport = null;
+        if (state.mode === 'targeted' && state.baselineWeakMetrics && state.baselineWeakMetrics.keys.length > 0) {
+          const currentOnTarget = computeAggregateForKeys(state.baselineWeakMetrics.keys, state.keyTelemetry);
+          if (currentOnTarget.attempts > 0) {
+            deltaReport = {
+              prevAcc: state.baselineWeakMetrics.acc,
+              newAcc: currentOnTarget.acc,
+              accDiff: currentOnTarget.acc - state.baselineWeakMetrics.acc,
+              prevLat: state.baselineWeakMetrics.avgLatency,
+              newLat: currentOnTarget.avgLatency,
+              latDiff:
+                currentOnTarget.avgLatency !== null && state.baselineWeakMetrics.avgLatency !== null
+                  ? currentOnTarget.avgLatency - state.baselineWeakMetrics.avgLatency
+                  : null,
+            };
+          }
+        }
+
+        // Update weak-area profile & baseline
+        const nextWeakKeyChars = detectedWeakKeys.map((k) => k.char);
+        if (state.mode === 'diagnostic' || state.mode === 'general') {
+          state.weakKeys = nextWeakKeyChars;
+          state.weakZones = detectedWeakZones;
+          if (nextWeakKeyChars.length > 0) {
+            const agg = computeAggregateForKeys(nextWeakKeyChars, state.keyTelemetry);
+            state.baselineWeakMetrics = {
+              acc: agg.acc,
+              avgLatency: agg.avgLatency,
+              keys: [...nextWeakKeyChars],
+            };
+          } else {
+            state.baselineWeakMetrics = null;
+          }
+        } else if (state.mode === 'targeted') {
+          // Re-evaluate remaining weak keys after targeted practice
+          state.weakKeys = nextWeakKeyChars;
+          state.weakZones = detectedWeakZones;
+          if (nextWeakKeyChars.length > 0) {
+            const agg = computeAggregateForKeys(nextWeakKeyChars, state.keyTelemetry);
+            state.baselineWeakMetrics = {
+              acc: agg.acc,
+              avgLatency: agg.avgLatency,
+              keys: [...nextWeakKeyChars],
+            };
+          } else {
+            state.baselineWeakMetrics = null;
+          }
+        }
+
+        // Update session history
+        state.sessionTests += 1;
+        state.sessionWpmHistory.push(wpm);
+        state.sessionAccHistory.push(acc);
+        updateSessionPill();
+
+        state.lastDeltaReport = deltaReport;
+        state.lastResults = {
+          wpm,
+          acc,
+          medianLatency,
+          correctKeystrokes: state.totalKeystrokes - state.totalErrors,
+          errors: state.totalErrors,
+          keyTelemetry: state.keyTelemetry,
+          zoneStats,
+          detectedWeakKeys,
+          detectedWeakZones,
+        };
+
+        renderResultsView();
+      }
+
+      function computeAggregateForKeys(keys, telemetry) {
+        let attempts = 0;
+        let errors = 0;
+        let latencies = [];
+        keys.forEach((ch) => {
+          const stat = telemetry[ch];
+          if (stat) {
+            attempts += stat.attempts;
+            errors += stat.errors;
+            latencies = latencies.concat(stat.latencies);
+          }
+        });
+        return {
+          attempts,
+          acc: attempts > 0 ? Math.round(((attempts - errors) / attempts) * 100) : 100,
+          avgLatency: latencies.length > 0 ? Math.round(computeAvg(latencies)) : null,
+        };
+      }
+
+      function updateSessionPill() {
+        if (state.sessionTests === 0) {
+          els.sessionStatsText.textContent = 'Session: 0 tests';
+          return;
+        }
+        const avgWpm = Math.round(computeAvg(state.sessionWpmHistory));
+        const avgAcc = Math.round(computeAvg(state.sessionAccHistory));
+        els.sessionStatsText.textContent = `Session: ${state.sessionTests} ${state.sessionTests === 1 ? 'test' : 'tests'} • ${avgWpm} WPM • ${avgAcc}%`;
+      }
+
+      /***********************************************************************
+       * 9. RENDER RESULTS & ERGONOMIC TIPS
+       ***********************************************************************/
+      function renderResultsView() {
+        const res = state.lastResults;
+        if (!res) return;
+
+        els.typingView.classList.add('hidden');
+        els.resultsView.classList.remove('hidden');
+
+        // Top cards
+        els.resWpm.textContent = res.wpm;
+        els.resMedianLatency.textContent = `Median latency: ${res.medianLatency}ms`;
+        els.resAcc.textContent = `${res.acc}%`;
+        els.resKeystrokes.textContent = `${res.correctKeystrokes} correct / ${res.errors} missed`;
+
+        // Assessment & Action buttons
+        if (state.weakKeys.length > 0) {
+          const topKeys = state.weakKeys.slice(0, 6).map((c) => c.toUpperCase()).join(', ');
+          els.resStatusText.textContent = `Weaker areas detected on: ${topKeys}. Targeted practice will reinforce these keys.`;
+          els.btnPracticeWeak.classList.remove('hidden');
+        } else {
+          els.resStatusText.textContent = 'No significant weaker areas detected! Great balance across the keyboard — continue with general practice.';
+          els.btnPracticeWeak.classList.add('hidden');
+        }
+
+        // Delta Report Banner
+        if (state.lastDeltaReport) {
+          const d = state.lastDeltaReport;
+          els.deltaReportCard.classList.remove('hidden');
+          const accSign = d.accDiff > 0 ? '+' : '';
+          const accColor = d.accDiff >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500';
+          els.deltaAccValue.innerHTML = `${d.prevAcc}% &rarr; ${d.newAcc}% <span class="${accColor}">(${accSign}${d.accDiff}%)</span>`;
+
+          if (d.prevLat !== null && d.newLat !== null) {
+            const latSign = d.latDiff > 0 ? '+' : '';
+            const latColor = d.latDiff <= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500';
+            els.deltaLatValue.innerHTML = `${d.prevLat}ms &rarr; ${d.newLat}ms <span class="${latColor}">(${latSign}${d.latDiff}ms)</span>`;
+          } else {
+            els.deltaLatValue.textContent = '—';
+          }
+        } else {
+          els.deltaReportCard.classList.add('hidden');
+        }
+
+        // Render Analysis Keyboard (Heatmap or Finger Guide)
+        renderAnalysisKeyboard();
+
+        // Render 8 Finger Zones Breakdown
+        els.zoneBreakdownGrid.innerHTML = '';
+        ZONE_ORDER.forEach((zId) => {
+          const z = res.zoneStats[zId];
+          const fInfo = FINGERS[zId];
+          const card = document.createElement('div');
+
+          let borderClass = 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-obsidian-950/60';
+          let badgeHtml = '';
+          if (z.isWeak) {
+            borderClass = 'border-rose-500/50 bg-rose-500/10';
+            badgeHtml = '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-500 text-white">Weak</span>';
+          } else if (z.attempts > 0) {
+            borderClass = 'border-emerald-500/25 bg-emerald-500/5';
+          }
+
+          card.className = `rounded-xl border p-3 flex flex-col justify-between ${borderClass}`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-1 mb-1.5">
+              <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${fInfo.dot}"></span>
+                ${fInfo.short}
+              </span>
+              ${badgeHtml}
+            </div>
+            <div class="font-mono text-xs text-slate-600 dark:text-slate-300 flex items-baseline justify-between">
+              <span class="font-semibold text-sm ${z.isWeak ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}">${z.acc !== null ? z.acc + '%' : '—'}</span>
+              <span class="text-[11px] text-slate-500">${z.avgLat !== null ? z.avgLat + 'ms' : '—'}</span>
+            </div>
+          `;
+          els.zoneBreakdownGrid.appendChild(card);
+        });
+
+        // Render Ergonomic Tips
+        renderErgonomicTips(res);
+      }
+
+      function renderAnalysisKeyboard() {
+        const res = state.lastResults;
+        if (!res) return;
+
+        if (state.kbAnalysisView === 'heatmap') {
+          els.tabHeatmap.className = 'px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-obsidian-900 text-slate-900 dark:text-white shadow-sm transition';
+          els.tabFingerGuide.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+          els.kbViewSubtitle.textContent = 'Hover any key to inspect exact accuracy, latency, and assigned finger.';
+          els.heatmapLegend.classList.remove('hidden');
+          els.fingerLegend.classList.add('hidden');
+          renderKeyboard(els.analysisKeyboard, {
+            mode: 'heatmap',
+            keyStats: res.keyTelemetry,
+            medianLatency: res.medianLatency,
+          });
+        } else {
+          els.tabFingerGuide.className = 'px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-obsidian-900 text-slate-900 dark:text-white shadow-sm transition';
+          els.tabHeatmap.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+          els.kbViewSubtitle.textContent = 'Color-coded touch-typing finger schema for your keyboard layout.';
+          els.heatmapLegend.classList.add('hidden');
+          els.fingerLegend.classList.remove('hidden');
+          els.fingerLegend.classList.add('flex');
+          renderKeyboard(els.analysisKeyboard, { mode: 'fingerGuide' });
+        }
+      }
+
+      function renderErgonomicTips(res) {
+        const layout = getLayout();
+        const tips = [];
+
+        // Specific tips for top weak keys
+        res.detectedWeakKeys.slice(0, 3).forEach((wk) => {
+          const keyDef = findKeyForChar(wk.char);
+          if (keyDef) {
+            const fInfo = FINGERS[keyDef.finger] || FINGERS.TH;
+            const homeKey = layout.homeRow[keyDef.finger];
+            const reason = wk.acc < 92 ? `${wk.acc}% accuracy` : `${wk.avgLat}ms latency`;
+            const returnHint = homeKey ? ` and return immediately to '${homeKey.toUpperCase()}'` : '';
+            tips.push(
+              `Press <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-obsidian-800 font-mono text-xs font-semibold">${wk.char.toUpperCase()}</kbd> with your <strong>${fInfo.name}</strong>${returnHint} (${reason}).`
+            );
+          }
+        });
+
+        // General ergonomic touch-typing guidance
+        if (tips.length < 3) {
+          tips.push(
+            `Anchor your index fingers on the tactile bumps (<kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-obsidian-800 font-mono text-xs">F</kbd> and <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-obsidian-800 font-mono text-xs">J</kbd>) so you never need to look down.`
+          );
+        }
+        if (tips.length < 4) {
+          tips.push(
+            'Switch to the <strong>Finger Guide Schema</strong> above to visualize exact finger-to-key assignments for your layout.'
+          );
+        }
+        if (layout.type === 'ISO') {
+          tips.push(
+            'On ISO layouts, keep your Left Pinky agile for the shorter Left Shift and adjacent extra key.'
+          );
+        } else {
+          tips.push(
+            'Keep wrists neutral and float slightly above the desk to reduce pinky reach fatigue on corner keys.'
+          );
+        }
+
+        els.tipsList.innerHTML = tips
+          .map(
+            (t) =>
+              `<li class="flex items-start gap-2.5"><span class="mt-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span><span>${t}</span></li>`
+          )
+          .join('');
+      }
+
+      function populateFingerLegend() {
+        els.fingerLegend.innerHTML = [...ZONE_ORDER, 'TH']
+          .map((id) => {
+            const f = FINGERS[id];
+            return `<span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ${f.dot} inline-block"></span>${f.short}</span>`;
+          })
+          .join('');
+      }
+
+      /***********************************************************************
+       * 10. RESET & EVENT LISTENERS
+       ***********************************************************************/
+      function resetAllAndStartDiagnostic() {
+        state.sessionTests = 0;
+        state.sessionWpmHistory = [];
+        state.sessionAccHistory = [];
+        state.weakKeys = [];
+        state.weakZones = [];
+        state.baselineWeakMetrics = null;
+        state.lastDeltaReport = null;
+        state.lastResults = null;
+        state.kbAnalysisView = 'heatmap';
+        updateSessionPill();
+        startSession('diagnostic');
+      }
+
+      els.layoutSelect.addEventListener('change', (e) => {
+        state.layoutId = e.target.value;
+        e.target.blur();
+        resetAllAndStartDiagnostic();
+      });
+
+      els.themeToggle.addEventListener('click', (e) => {
+        document.documentElement.classList.toggle('dark');
+        e.currentTarget.blur();
+      });
+
+      els.resetBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        resetAllAndStartDiagnostic();
+      });
+
+      els.btnPracticeWeak.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        startSession('targeted');
+      });
+
+      els.btnGeneralPractice.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        startSession('general');
+      });
+
+      els.tabHeatmap.addEventListener('click', () => {
+        state.kbAnalysisView = 'heatmap';
+        renderAnalysisKeyboard();
+      });
+
+      els.tabFingerGuide.addEventListener('click', () => {
+        state.kbAnalysisView = 'fingerGuide';
+        renderAnalysisKeyboard();
+      });
+
+      window.addEventListener('keydown', handleKeydown);
+
+      // Initialize application
+      populateFingerLegend();
+      startSession('diagnostic');
+    })();
+  </script>
+</body>
+</html>
